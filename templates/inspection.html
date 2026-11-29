@@ -452,11 +452,60 @@
             color: #cbd5e1;
             line-height: 1.4;
         }
+        .retoure-banner {
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .retoure-banner-title {
+            font-size: 0.94rem;
+            font-weight: 700;
+            color: #fde68a;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .retoure-checklist {
+            margin: 0 0 0 18px;
+            padding: 0;
+            font-size: 0.8rem;
+            color: #e2e8f0;
+            line-height: 1.45;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .field-hint {
+            font-size: 0.74rem;
+            color: var(--subtext);
+            line-height: 1.35;
+        }
+        .retoure-locked-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
     </style>
 </head>
 <body>
 
-<div class="container" translate="no">
+<div
+    id="inspectionRoot"
+    class="container"
+    translate="no"
+    data-mode="{{ mode or 'packing' }}"
+    data-prefill-tracking="{{ prefill_tracking_id or '' }}"
+    data-retoure-done="{{ 'true' if retoure_already_done else 'false' }}"
+    data-retoure-error="{{ retoure_error or '' }}"
+>
     <div class="header-top">
         <div class="header-logo-group">
             <span class="ppi-badge">PPI</span>
@@ -467,7 +516,13 @@
             <span style="font-size:0.75rem; color:var(--subtext); font-weight:700; border:1px solid #334155; padding:5px 8px; border-radius:6px;">DE</span>
         </div>
     </div>
-    <p class="subtitle">Revisionssichere Verpackungsaufnahme für Verkäufer · 180 Tage Aufbewahrungsfrist (DSGVO / PayPal-Käuferschutz)</p>
+    <p class="subtitle" id="pageSubtitle">
+        {% if mode == 'retoure' %}
+            Retouren-Eingangsprüfung (Rücksendung) · Revisionssichere Beweisaufnahme im Lager
+        {% else %}
+            Revisionssichere Verpackungsaufnahme für Verkäufer · 180 Tage Aufbewahrungsfrist (DSGVO / PayPal-Käuferschutz)
+        {% endif %}
+    </p>
 
     <div id="netBar" class="net-bar online">
         <span id="netBarText">🟢 Online — Direkte Versiegelung aktiv</span>
@@ -486,34 +541,101 @@
         <div id="pendingQueueList" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
 
+    {% if mode == 'retoure' %}
+    <!-- Retouren-Check Hinweisblock -->
+    <div class="retoure-banner">
+        <div class="retoure-banner-title">
+            <span>🔄</span>
+            <span>Retouren-Eingangsprüfung: Rücksendung lückenlos dokumentieren</span>
+        </div>
+        <p style="margin:0; font-size:0.8rem; color:#cbd5e1; line-height:1.45;">
+            Filmen Sie das Öffnen der eingegangenen Rücksendung in <b>einem ununterbrochenen Take</b> (ohne Ton, 750 kbit/s):
+        </p>
+        <ol class="retoure-checklist">
+            <li>Zeigen Sie zuerst das ungeöffnete Paket mit dem <b>Rücksende-Etikett inkl. Absender (Kunde)</b> deutlich in die Kamera.</li>
+            <li>Öffnen Sie das Paket vollständig sichtbar vor der laufenden Kamera (Klebeband / Siegel ungeschnitten zeigen).</li>
+            <li>Entnehmen und zeigen Sie den <b>gesamten Inhalt</b> (Zustand, Beschädigungen, Seriennummern oder Fehlteile).</li>
+        </ol>
+    </div>
+
+    {% if retoure_error %}
+    <div class="status error" style="display:block;">
+        ⚠️ {{ retoure_error }} <a href="/app">Zurück zum Dashboard →</a>
+    </div>
+    {% elif retoure_already_done %}
+    <div class="status success" style="display:block;">
+        ✅ Für Sendung <b>#{{ prefill_tracking_id }}</b> wurde die Retouren-Eingangsprüfung bereits versiegelt.
+        <a href="/report/{{ prefill_tracking_id | urlencode }}" target="_blank" rel="noopener">Zertifikat ansehen →</a>
+    </div>
+    {% endif %}
+
+    {% if existing_inspection %}
+    <div class="retoure-locked-card">
+        <div class="meta-line">
+            <span>Zugeordnete Sendung:</span>
+            <strong style="font-family:monospace; color:#38bdf8;">#{{ existing_inspection.tracking_id }}</strong>
+        </div>
+        {% if existing_inspection.customer_ref %}
+        <div class="meta-line">
+            <span>Kundenname / Bestellnummer:</span>
+            <strong>{{ existing_inspection.customer_ref }}</strong>
+        </div>
+        {% endif %}
+        <div class="meta-line">
+            <span>Ausgangs-Versand erfasst am:</span>
+            <strong>{{ existing_inspection.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</strong>
+        </div>
+    </div>
+    {% endif %}
+    {% else %}
     <details class="instruction-box">
         <summary>ℹ️ Kurzanleitung (Ein-Take-Verfahren)</summary>
         <div class="instruction-content">
             <ol>
-                <li>Geben Sie die eindeutige <b>Sendungsnummer</b> (DHL, Hermes, DPD, GLS, UPS) oder eine <b>Auftragsnummer</b> ein.</li>
+                <li>Geben Sie die eindeutige <b>Sendungsnummer</b> (DHL, Hermes, DPD, GLS, UPS) oder eine <b>Auftragsnummer</b> sowie optional den <b>Kundennamen / die Bestellnummer</b> ein.</li>
                 <li>Wählen Sie den <b>Aufnahmemodus</b> (Aufzeichnung erfolgt stets <b>ohne Ton</b> gemäß DSGVO mit optimierten 750 kbit/s).</li>
                 <li>Klicken Sie auf <b>„Aufnahme starten“</b> und filmen Sie Artikel, Verpackung und Versandetikett ohne Unterbrechung.</li>
                 <li>Beim Klick auf <b>„Aufnahme stoppen“</b> werden Video und <b>SHA-256-Prüfwert</b> sofort lokal in <b>IndexedDB</b> gesichert und automatisch hochgeladen. Eine Neuaufnahme oder Überschreibung ist technisch gesperrt.</li>
             </ol>
         </div>
     </details>
+    {% endif %}
 
-    <div class="input-group">
+    <div class="input-group" {% if mode == 'retoure' %}style="display:none;"{% endif %}>
         <label id="trackingLabel" for="trackingId">Sendungsnummer (DHL, Hermes, DPD, GLS, UPS):</label>
-        <input type="text" id="trackingId" placeholder="z. B. 00340434161094042557" autocomplete="off" required>
+        <input type="text" id="trackingId" placeholder="z. B. 00340434161094042557" value="{{ prefill_tracking_id or '' }}" autocomplete="off" {% if mode == 'retoure' %}disabled{% endif %} required>
         <label class="checkbox-row" for="isOrderId">
-            <input type="checkbox" id="isOrderId">
+            <input type="checkbox" id="isOrderId" {% if mode == 'retoure' %}disabled{% endif %}>
             <span>Auftragsnummer / Bestell-ID (ohne Versanddienstleister-Format)</span>
         </label>
     </div>
 
+    {% if mode != 'retoure' %}
+    <div class="input-group">
+        <label for="customerRef">Kundenname / Bestellnummer (optional):</label>
+        <input type="text" id="customerRef" maxlength="200" placeholder="z. B. Max Mustermann oder Bestellnr. #4821" autocomplete="off">
+        <div class="field-hint">Erleichtert die sofortige Suche im Dashboard. Auf dem öffentlichen Zertifikat wird der Name DSGVO-konform gekürzt.</div>
+    </div>
+    {% endif %}
+
     <div class="input-group">
         <label for="modeSelect">Aufnahmemodus:</label>
-        <select id="modeSelect">
-            <option value="timelapse">⚡ Time-Lapse (Kompakt, ideal für Verpackungsprozesse)</option>
+        <select id="modeSelect" {% if retoure_error or retoure_already_done %}disabled{% endif %}>
+            {% if mode == 'retoure' %}
+            <option value="standard" selected>📹 Standard Video 1x (Empfohlen für Retouren-Öffnung)</option>
+            <option value="timelapse">⚡ Time-Lapse (Kompakt, alle 0,5 Sek. ein Bild)</option>
+            {% else %}
+            <option value="timelapse" selected>⚡ Time-Lapse (Kompakt, ideal für Verpackungsprozesse)</option>
             <option value="standard">📹 Standard Video 1x (Echtzeit für maximale Details)</option>
+            {% endif %}
         </select>
-        <div id="modeHint" class="mode-hint">Time-Lapse: Erfasst alle 0,5 Sek. ein Bild (optimierte Dateigröße für 180 Tage Archivierung, 750 kbit/s, ohne Ton).</div>
+        <div id="modeHint" class="mode-hint">
+            {% if mode == 'retoure' %}
+            Standard 1x: Normale Videoaufnahme in Echtzeit mit 750 kbit/s (ohne Ton) — ideal zur lückenlosen Dokumentation von Rücksende-Etikett und Inhalt.
+            {% else %}
+            Time-Lapse: Erfasst alle 0,5 Sek. ein Bild (optimierte Dateigröße für 180 Tage Archivierung, 750 kbit/s, ohne Ton).
+            {% endif %}
+        </div>
     </div>
 
     <div class="video-wrapper">
@@ -527,11 +649,30 @@
     </div>
 
     <div class="single-take-notice">
-        🔒 <b>Manipulationsschutz (Ein-Take-Prinzip):</b> Pro Sendungs- oder Auftragsnummer ist exakt <b>eine</b> Aufnahme zulässig. Nach dem Stoppen ist die erneute Aufnahme gesperrt; das Video wird direkt lokal versiegelt und übertragen.
+        {% if mode == 'retoure' %}
+        🔒 <b>Manipulationsschutz (Retouren-Check):</b> Pro Sendung ist exakt <b>eine</b> Retouren-Eingangsprüfung zulässig. Nach dem Stoppen ist die Neuaufnahme gesperrt.
+        {% else %}
+        🔒 <b>Manipulationsschutz (Ein-Take-Prinzip):</b> Pro Sendungs- oder Auftragsnummer ist exakt <b>eine</b> Verpackungsaufnahme zulässig. Nach dem Stoppen ist die erneute Aufnahme gesperrt.
+        {% endif %}
     </div>
 
     <div class="controls">
-        <button type="button" id="recordBtn" class="btn-start">🔴 Aufnahme starten</button>
+        <button
+            type="button"
+            id="recordBtn"
+            class="{% if retoure_error or retoure_already_done %}btn-locked{% else %}btn-start{% endif %}"
+            {% if retoure_error or retoure_already_done %}disabled{% endif %}
+        >
+            {% if retoure_already_done %}
+                🔒 Retouren-Aufnahme bereits versiegelt
+            {% elif retoure_error %}
+                🔒 Aufnahme nicht verfügbar
+            {% elif mode == 'retoure' %}
+                🔴 Retouren-Aufnahme starten
+            {% else %}
+                🔴 Aufnahme starten
+            {% endif %}
+        </button>
     </div>
 
     <div id="statusMsg" class="status" role="status"></div>
@@ -555,10 +696,10 @@
 
     <!-- Erfolgreich versiegeltes Verkäufer-Zertifikat -->
     <div id="certificateSection" class="certificate-section">
-        <div class="cert-badge">✅ Kryptografisch versiegelt &amp; im Server-Register gespeichert</div>
+        <div class="cert-badge" id="certBadgeText">✅ Kryptografisch versiegelt &amp; im Server-Register gespeichert</div>
         <div>
-            <h3 style="margin:0; font-size:1.05rem; color:#fff;">Digitales Verpackungszertifikat erstellt</h3>
-            <p style="margin:4px 0 0 0; font-size:0.8rem; color:var(--subtext);">
+            <h3 style="margin:0; font-size:1.05rem; color:#fff;" id="certHeading">Digitales Verpackungszertifikat erstellt</h3>
+            <p style="margin:4px 0 0 0; font-size:0.8rem; color:var(--subtext);" id="certSubtext">
                 Ihr Verkäufernachweis für <strong id="certTrackingId" style="color:#fff; font-family:monospace;">–</strong> ist sofort abrufbar (180 Tage Video-Aufbewahrung).
             </p>
         </div>
@@ -585,17 +726,30 @@
             </a>
         </div>
 
+        {% if mode == 'retoure' %}
+        <a href="/app" class="btn-link btn-start btn-full" style="margin-top:4px;">
+            ← Zurück zum Dashboard (Meine Sendungen)
+        </a>
+        {% else %}
         <button type="button" onclick="resetForNextShipment()" class="btn-start btn-full" style="margin-top:4px;">
             + Nächste Sendung dokumentieren
         </button>
+        {% endif %}
     </div>
 </div>
 
 <script>
     const TARGET_VIDEO_BITRATE = 750000; // 750 kbit/s für optimale 180-Tage-Speicherung bei klaren Etiketten
     const DB_NAME = "PackProofSellerBufferDB";
-    const DB_VERSION = 1;
-    const STORE_NAME = "pending_inspections";
+    const DB_VERSION = 2;
+    const STORE_NAME = "pending_records";
+    const LEGACY_STORE_NAME = "pending_inspections";
+
+    const rootEl = document.getElementById('inspectionRoot');
+    const PAGE_MODE = (rootEl?.dataset.mode || "packing").toLowerCase();
+    const PREFILL_TRACKING_ID = rootEl?.dataset.prefillTracking || "";
+    const RETOURE_DONE = rootEl?.dataset.retoureDone === "true";
+    const RETOURE_ERROR = rootEl?.dataset.retoureError || "";
 
     const preview = document.getElementById('preview');
     const recordCanvas = document.getElementById('recordCanvas');
@@ -605,6 +759,7 @@
     const trackingInput = document.getElementById('trackingId');
     const trackingLabel = document.getElementById('trackingLabel');
     const isOrderIdCheckbox = document.getElementById('isOrderId');
+    const customerRefInput = document.getElementById('customerRef');
     const modeSelect = document.getElementById('modeSelect');
     const modeHint = document.getElementById('modeHint');
     const recOverlay = document.getElementById('recOverlay');
@@ -621,7 +776,9 @@
     const localSealHash = document.getElementById('localSealHash');
     const retryCurrentBtn = document.getElementById('retryCurrentBtn');
     const certificateSection = document.getElementById('certificateSection');
-    const certTrackingIdEl = document.getElementById('certTrackingId');
+    const certBadgeText = document.getElementById('certBadgeText');
+    const certHeading = document.getElementById('certHeading');
+    const certSubtext = document.getElementById('certSubtext');
     const certUrlDisplay = document.getElementById('certUrlDisplay');
     const certHashDisplay = document.getElementById('certHashDisplay');
     const openReportLink = document.getElementById('openReportLink');
@@ -632,16 +789,22 @@
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
-    let isTakeLocked = false;
+    let isTakeLocked = RETOURE_DONE || Boolean(RETOURE_ERROR);
     let isSyncingQueue = false;
     let lapseInterval = null;
     let timerInterval = null;
     let secondsRecorded = 0;
-    let activeTrackingId = "";
+    let activeMode = PAGE_MODE;
+    let activeTrackingId = PREFILL_TRACKING_ID;
     let activeIsOrderId = false;
+    let activeCustomerRef = "";
     let activeMimeType = "video/webm";
     let lastCertificateUrl = "";
     let lastCertificateHash = "";
+
+    function buildQueueKey(mode, trackingId) {
+        return `${mode || "packing"}:${trackingId}`;
+    }
 
     // ==========================================
     // 1. IndexedDB-Speicher (Blob + Client-SHA-256)
@@ -652,7 +815,23 @@
             req.onupgradeneeded = (e) => {
                 const db = e.target.result;
                 if (!db.objectStoreNames.contains(STORE_NAME)) {
-                    db.createObjectStore(STORE_NAME, { keyPath: "tracking_id" });
+                    db.createObjectStore(STORE_NAME, { keyPath: "queue_key" });
+                }
+                if (db.objectStoreNames.contains(LEGACY_STORE_NAME)) {
+                    const tx = e.target.transaction;
+                    const legacyStore = tx.objectStore(LEGACY_STORE_NAME);
+                    const newStore = tx.objectStore(STORE_NAME);
+                    const getAllReq = legacyStore.getAll();
+                    getAllReq.onsuccess = () => {
+                        for (const item of (getAllReq.result || [])) {
+                            const migrated = {
+                                ...item,
+                                mode: item.mode || "packing",
+                                queue_key: item.queue_key || buildQueueKey(item.mode || "packing", item.tracking_id),
+                            };
+                            newStore.put(migrated);
+                        }
+                    };
                 }
             };
             req.onsuccess = () => resolve(req.result);
@@ -662,19 +841,25 @@
 
     async function savePendingRecord(record) {
         const db = await openBufferDB();
+        const withKey = {
+            ...record,
+            mode: record.mode || "packing",
+            queue_key: record.queue_key || buildQueueKey(record.mode || "packing", record.tracking_id),
+        };
         return new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, "readwrite");
-            tx.objectStore(STORE_NAME).put(record);
+            tx.objectStore(STORE_NAME).put(withKey);
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
         });
     }
 
-    async function getPendingRecord(trackingId) {
+    async function getPendingRecord(trackingId, mode = "packing") {
         const db = await openBufferDB();
+        const key = buildQueueKey(mode, trackingId);
         return new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, "readonly");
-            const req = tx.objectStore(STORE_NAME).get(trackingId);
+            const req = tx.objectStore(STORE_NAME).get(key);
             req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => reject(req.error);
         });
@@ -695,11 +880,12 @@
         });
     }
 
-    async function deletePendingRecord(trackingId) {
+    async function deletePendingRecord(trackingId, mode = "packing") {
         const db = await openBufferDB();
+        const key = buildQueueKey(mode, trackingId);
         return new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, "readwrite");
-            tx.objectStore(STORE_NAME).delete(trackingId);
+            tx.objectStore(STORE_NAME).delete(key);
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
         });
@@ -837,7 +1023,8 @@
 
                 const title = document.createElement("strong");
                 title.style.fontFamily = "monospace";
-                title.textContent = `#${item.tracking_id} (${formatSizeMB(item.size_bytes)})`;
+                const modeTag = (item.mode === "retoure") ? "[Retoure] " : "[Versand] ";
+                title.textContent = `${modeTag}#${item.tracking_id} (${formatSizeMB(item.size_bytes)})`;
 
                 const statusSpan = document.createElement("span");
                 statusSpan.style.color = "#fde68a";
@@ -937,7 +1124,10 @@
     });
 
     async function attemptStartRecording() {
-        const rawInput = trackingInput.value.trim();
+        if (RETOURE_ERROR || RETOURE_DONE) return;
+
+        const isRetoure = (PAGE_MODE === "retoure");
+        const rawInput = isRetoure ? PREFILL_TRACKING_ID : trackingInput.value.trim();
         if (!rawInput) {
             showStatus("Bitte geben Sie zuerst eine Sendungs- oder Auftragsnummer ein.", "error");
             trackingInput.focus();
@@ -948,15 +1138,16 @@
             return;
         }
 
-        const isOrder = isOrderIdCheckbox.checked;
-        const normalizedId = normalizeReferenceId(rawInput, isOrder);
+        const isOrder = isRetoure ? false : isOrderIdCheckbox.checked;
+        const normalizedId = isRetoure ? rawInput : normalizeReferenceId(rawInput, isOrder);
+        const startLabel = isRetoure ? "🔴 Retouren-Aufnahme starten" : "🔴 Aufnahme starten";
 
-        // Prüfen, ob bereits ein lokaler ungesendeter Take für diese Nummer in IndexedDB existiert
+        // Prüfen, ob bereits ein lokaler ungesendeter Take für diese Nummer + Modus in IndexedDB existiert
         try {
-            const localExisting = await getPendingRecord(normalizedId);
+            const localExisting = await getPendingRecord(normalizedId, PAGE_MODE);
             if (localExisting) {
                 showStatus(
-                    `Für #${normalizedId} existiert bereits eine abgeschlossene Aufnahme im lokalen Speicher (IndexedDB). Eine Neuaufnahme oder Überschreibung ist gesperrt.`,
+                    `Für #${normalizedId} (${isRetoure ? "Retoure" : "Versand"}) existiert bereits eine abgeschlossene Aufnahme im lokalen Speicher (IndexedDB). Eine Neuaufnahme oder Überschreibung ist gesperrt.`,
                     "error"
                 );
                 await refreshPendingQueueUI();
@@ -973,7 +1164,8 @@
             try {
                 const params = new URLSearchParams({
                     tracking_id: rawInput,
-                    is_order_id: isOrder ? "true" : "false"
+                    is_order_id: isOrder ? "true" : "false",
+                    mode: PAGE_MODE
                 });
                 const checkRes = await fetch(`/api/check-tracking?${params.toString()}`);
                 const checkData = await checkRes.json().catch(() => ({}));
@@ -985,16 +1177,16 @@
                         true
                     );
                     recordBtn.disabled = false;
-                    recordBtn.textContent = "🔴 Aufnahme starten";
+                    recordBtn.textContent = startLabel;
                     return;
                 }
                 if (!checkRes.ok) {
                     showStatus(checkData.detail || "Ungültige Sendungs- oder Auftragsnummer.", "error");
                     recordBtn.disabled = false;
-                    recordBtn.textContent = "🔴 Aufnahme starten";
+                    recordBtn.textContent = startLabel;
                     return;
                 }
-                if (checkData.exists) {
+                if (!isRetoure && checkData.exists) {
                     const safeUrl = checkData.report_url || `/report/${encodeURIComponent(checkData.tracking_id)}`;
                     showStatus(
                         `Für <b>#${checkData.tracking_id}</b> existiert bereits ein versiegelter Verpackungsnachweis. Eine Überschreibung ist ausgeschlossen. <a href="${safeUrl}" target="_blank" rel="noopener">Bestehendes Zertifikat öffnen →</a>`,
@@ -1002,7 +1194,19 @@
                         true
                     );
                     recordBtn.disabled = false;
-                    recordBtn.textContent = "🔴 Aufnahme starten";
+                    recordBtn.textContent = startLabel;
+                    return;
+                }
+                if (isRetoure && checkData.retoure_exists) {
+                    const safeUrl = checkData.report_url || `/report/${encodeURIComponent(checkData.tracking_id)}`;
+                    showStatus(
+                        `Für <b>#${checkData.tracking_id}</b> wurde die Retouren-Eingangsprüfung bereits versiegelt. <a href="${safeUrl}" target="_blank" rel="noopener">Zertifikat öffnen →</a>`,
+                        "error",
+                        true
+                    );
+                    recordBtn.disabled = true;
+                    recordBtn.className = "btn-locked";
+                    recordBtn.textContent = "🔒 Retouren-Aufnahme bereits versiegelt";
                     return;
                 }
 
@@ -1016,7 +1220,9 @@
             activeTrackingId = normalizedId;
         }
 
+        activeMode = PAGE_MODE;
         activeIsOrderId = isOrder;
+        activeCustomerRef = (!isRetoure && customerRefInput) ? customerRefInput.value.trim() : "";
         startMediaRecorder();
     }
 
@@ -1060,6 +1266,7 @@
 
         trackingInput.disabled = true;
         isOrderIdCheckbox.disabled = true;
+        if (customerRefInput) customerRefInput.disabled = true;
         modeSelect.disabled = true;
         certificateSection.style.display = "none";
         localSealCard.style.display = "none";
@@ -1073,7 +1280,12 @@
 
         recordBtn.textContent = "⏹️ Aufnahme stoppen & versiegeln";
         recordBtn.className = "btn-stop";
-        showStatus("Aufnahme läuft (ohne Ton, 750 kbit/s)...", "success");
+        showStatus(
+            activeMode === "retoure"
+                ? "Retouren-Aufnahme läuft (ohne Ton, 750 kbit/s)..."
+                : "Aufnahme läuft (ohne Ton, 750 kbit/s)...",
+            "success"
+        );
     }
 
     function updateTimerDisplay() {
@@ -1109,12 +1321,15 @@
 
         if (!finalBlob.size) {
             isTakeLocked = false;
-            trackingInput.disabled = false;
-            isOrderIdCheckbox.disabled = false;
+            if (activeMode !== "retoure") {
+                trackingInput.disabled = false;
+                isOrderIdCheckbox.disabled = false;
+                if (customerRefInput) customerRefInput.disabled = false;
+            }
             modeSelect.disabled = false;
             recordBtn.disabled = false;
             recordBtn.className = "btn-start";
-            recordBtn.textContent = "🔴 Aufnahme starten";
+            recordBtn.textContent = (activeMode === "retoure") ? "🔴 Retouren-Aufnahme starten" : "🔴 Aufnahme starten";
             showStatus("Aufnahme fehlgeschlagen: Es wurden keine Videodaten erfasst.", "error");
             return;
         }
@@ -1122,8 +1337,11 @@
         const clientSha256 = await computeSha256Hex(finalBlob);
 
         const pendingRecord = {
+            queue_key: buildQueueKey(activeMode, activeTrackingId),
+            mode: activeMode,
             tracking_id: activeTrackingId,
             is_order_id: activeIsOrderId,
+            customer_ref: activeCustomerRef,
             blob: finalBlob,
             mime_type: finalBlob.type || "video/webm",
             size_bytes: finalBlob.size,
@@ -1138,7 +1356,8 @@
             console.error("IndexedDB Speicherfehler:", dbErr);
         }
 
-        localSealTracking.textContent = `#${pendingRecord.tracking_id}`;
+        const modeLabel = (pendingRecord.mode === "retoure") ? "Retoure · " : "";
+        localSealTracking.textContent = `${modeLabel}#${pendingRecord.tracking_id}`;
         localSealSize.textContent = formatSizeMB(pendingRecord.size_bytes);
         localSealHash.textContent = pendingRecord.client_sha256;
         localSealCard.style.display = "flex";
@@ -1152,6 +1371,7 @@
     // 6. Upload & automatische Wiederaufnahme
     // ==========================================
     async function uploadSingleRecord(record, isCurrentTake = false) {
+        const recMode = record.mode || "packing";
         if (!navigator.onLine) {
             if (isCurrentTake) {
                 retryCurrentBtn.style.display = "inline-flex";
@@ -1165,17 +1385,31 @@
 
         if (isCurrentTake) {
             retryCurrentBtn.style.display = "none";
-            showStatus("⏳ Video wird hochgeladen & kryptografisch auf dem Server versiegelt...", "warning");
+            showStatus(
+                recMode === "retoure"
+                    ? "⏳ Retouren-Video wird hochgeladen & mit dem Versandnachweis versiegelt..."
+                    : "⏳ Video wird hochgeladen & kryptografisch auf dem Server versiegelt...",
+                "warning"
+            );
         }
 
         const formData = new FormData();
-        formData.append("file", record.blob, `${record.tracking_id}.webm`);
+        formData.append("file", record.blob, `${recMode}_${record.tracking_id}.webm`);
         formData.append("tracking_id", record.tracking_id);
-        formData.append("is_order_id", record.is_order_id ? "true" : "false");
         formData.append("client_sha256", record.client_sha256);
 
+        let uploadEndpoint = "/api/upload";
+        if (recMode === "retoure") {
+            uploadEndpoint = "/api/upload-retoure";
+        } else {
+            formData.append("is_order_id", record.is_order_id ? "true" : "false");
+            if (record.customer_ref) {
+                formData.append("customer_ref", record.customer_ref);
+            }
+        }
+
         try {
-            const res = await fetch("/api/upload", { method: "POST", body: formData });
+            const res = await fetch(uploadEndpoint, { method: "POST", body: formData });
             const data = await res.json().catch(() => ({}));
 
             if (res.status === 401) {
@@ -1189,11 +1423,11 @@
             }
 
             if (res.status === 409) {
-                // Sendung existiert bereits mit anderem Video auf dem Server — lokalen Duplikat-Puffer entfernen
-                await deletePendingRecord(record.tracking_id);
+                // Sendung/Retoure existiert bereits mit anderem Video auf dem Server — lokalen Duplikat-Puffer entfernen
+                await deletePendingRecord(record.tracking_id, recMode);
                 await refreshPendingQueueUI();
                 showStatus(
-                    data.detail || "Für diese Sendung existiert bereits ein versiegeltes Zertifikat. Eine Überschreibung ist nicht zulässig.",
+                    data.detail || "Für diese Sendung existiert bereits ein versiegelter Nachweis. Eine Überschreibung ist nicht zulässig.",
                     "error"
                 );
                 return { ok: false, reason: "conflict" };
@@ -1204,12 +1438,18 @@
             }
 
             // Erfolgreich versiegelt -> aus IndexedDB entfernen
-            await deletePendingRecord(record.tracking_id);
+            await deletePendingRecord(record.tracking_id, recMode);
             await refreshPendingQueueUI();
 
             const certUrl = data.certificate_url || `${window.location.origin}${data.report_url || '/report/' + encodeURIComponent(data.tracking_id)}`;
             const reportPath = data.report_url || `/report/${encodeURIComponent(data.tracking_id)}`;
-            showSealedCertificate(data.tracking_id, certUrl, reportPath, data.sha256 || record.client_sha256);
+            showSealedCertificate(
+                data.tracking_id,
+                certUrl,
+                reportPath,
+                data.sha256 || record.client_sha256,
+                recMode
+            );
 
             return { ok: true, data };
         } catch (err) {
@@ -1227,7 +1467,7 @@
 
     async function retryCurrentUpload() {
         if (!activeTrackingId) return;
-        const rec = await getPendingRecord(activeTrackingId);
+        const rec = await getPendingRecord(activeTrackingId, activeMode);
         if (!rec) return;
         retryCurrentBtn.disabled = true;
         await uploadSingleRecord(rec, true);
@@ -1252,7 +1492,7 @@
 
         try {
             for (const rec of pending) {
-                const isCurrent = rec.tracking_id === activeTrackingId;
+                const isCurrent = (rec.tracking_id === activeTrackingId && (rec.mode || "packing") === activeMode);
                 const result = await uploadSingleRecord(rec, isCurrent);
                 if (!result.ok && (result.reason === "offline" || result.reason === "unauthorized" || result.reason === "network")) {
                     break;
@@ -1266,18 +1506,27 @@
         }
     }
 
-    function showSealedCertificate(trackingId, certificateUrl, reportPath, sha256Hash) {
+    function showSealedCertificate(trackingId, certificateUrl, reportPath, sha256Hash, mode = "packing") {
         lastCertificateUrl = certificateUrl;
         lastCertificateHash = sha256Hash;
 
         localSealCard.style.display = "none";
-        certTrackingIdEl.textContent = `#${trackingId}`;
+        if (mode === "retoure") {
+            certBadgeText.textContent = "✅ Retouren-Eingangsprüfung versiegelt & verknüpft";
+            certHeading.textContent = "Retouren-Check im Zertifikat dokumentiert";
+            certSubtext.innerHTML = `Die Rücksendung für <strong style="color:#fff; font-family:monospace;">#${trackingId}</strong> ist ab sofort im Bereich „Versand → Retoure“ abrufbar.`;
+            showStatus("✅ Retouren-Video erfolgreich übertragen & mit dem Versandnachweis verknüpft!", "success");
+        } else {
+            certBadgeText.textContent = "✅ Kryptografisch versiegelt & im Server-Register gespeichert";
+            certHeading.textContent = "Digitales Verpackungszertifikat erstellt";
+            certSubtext.innerHTML = `Ihr Verkäufernachweis für <strong style="color:#fff; font-family:monospace;">#${trackingId}</strong> ist sofort abrufbar (180 Tage Video-Aufbewahrung).`;
+            showStatus("✅ Verpackungsvideo erfolgreich übertragen & kryptografisch versiegelt!", "success");
+        }
+
         certUrlDisplay.textContent = certificateUrl;
         certHashDisplay.textContent = sha256Hash;
         openReportLink.href = reportPath;
         certificateSection.style.display = "flex";
-
-        showStatus("✅ Verpackungsvideo erfolgreich übertragen & kryptografisch versiegelt!", "success");
     }
 
     async function copyToClipboard(text, btnEl, defaultText) {
@@ -1319,8 +1568,10 @@
     function resetForNextShipment() {
         isTakeLocked = false;
         isRecording = false;
+        activeMode = "packing";
         activeTrackingId = "";
         activeIsOrderId = false;
+        activeCustomerRef = "";
         recordedChunks = [];
 
         certificateSection.style.display = "none";
@@ -1331,6 +1582,10 @@
         trackingInput.disabled = false;
         isOrderIdCheckbox.checked = false;
         isOrderIdCheckbox.disabled = false;
+        if (customerRefInput) {
+            customerRefInput.value = "";
+            customerRefInput.disabled = false;
+        }
         modeSelect.disabled = false;
 
         trackingLabel.textContent = "Sendungsnummer (DHL, Hermes, DPD, GLS, UPS):";

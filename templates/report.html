@@ -110,6 +110,14 @@
                             <span>Kryptografisch versiegelt</span>
                         </span>
                         {% endif %}
+
+                        {% if has_retoure %}
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-500/50 text-sky-300 text-xs font-semibold">
+                            <span>🔄</span>
+                            <span>Versand → Retoure vollständig dokumentiert</span>
+                        </span>
+                        {% endif %}
+
                         <span class="print-text-muted text-[11px] font-mono text-slate-400">
                             Zertifikats-Nr.: <strong class="print-text-dark text-slate-200">{{ certificate_id }}</strong>
                         </span>
@@ -144,6 +152,22 @@
                         <span class="copy-label">Nummer kopieren</span>
                     </button>
                 </div>
+
+                {% if masked_customer_ref %}
+                <div class="print-subcard bg-slate-900/60 border border-slate-700/80 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2" translate="no">
+                    <div class="space-y-0.5">
+                        <span class="print-text-muted text-[11px] uppercase tracking-wider font-semibold text-slate-400">
+                            Kunden- / Auftragsreferenz (DSGVO-gekürzt)
+                        </span>
+                        <p class="print-text-dark text-sm font-medium text-slate-200">
+                            {{ masked_customer_ref }}
+                        </p>
+                    </div>
+                    <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                        🔒 DSGVO-konform maskiert
+                    </span>
+                </div>
+                {% endif %}
             </div>
 
             <!-- Metadaten (Server-Zeitstempel, SHA-256, Zertifikatslink) + QR-Code -->
@@ -264,16 +288,19 @@
                 </div>
             </div>
 
-            <!-- Videobeweis der Verkäufer-Verpackung + 180-Tage-Aufbewahrungsfrist (DSGVO / PayPal-Käuferschutz) -->
-            <section class="space-y-3 pt-2" translate="no">
+            <!-- Block 1: Versand-Dokumentation (Ausgang) + 180-Tage-Aufbewahrungsfrist -->
+            <section class="print-subcard bg-slate-900/45 border border-slate-700 rounded-xl p-4 sm:p-5 space-y-4" translate="no">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <h2 class="print-text-dark text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                        <span class="text-sky-400">🎥</span>
-                        <span>Verpackungsvideo des Verkäufers</span>
-                    </h2>
+                    <div class="space-y-0.5">
+                        <span class="text-[11px] uppercase tracking-wider font-semibold text-sky-400">Stufe 1 · Warenausgang</span>
+                        <h2 class="print-text-dark text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                            <span>📦</span>
+                            <span>1. Versand-Dokumentation (Ausgang)</span>
+                        </h2>
+                    </div>
 
                     <span
-                        id="retentionStatusBadge"
+                        id="packingRetentionBadge"
                         class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full w-fit {% if video_available %}bg-sky-500/10 border border-sky-500/30 text-sky-300{% else %}bg-amber-500/10 border border-amber-500/40 text-amber-300{% endif %}"
                     >
                         {% if video_available %}
@@ -288,9 +315,25 @@
                     </span>
                 </div>
 
+                {% if has_retoure %}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div class="print-subcard bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-1">
+                        <span class="print-text-muted text-[11px] uppercase tracking-wider font-semibold text-slate-400">Ausgangs-Zeitstempel (Server)</span>
+                        <p class="print-text-dark font-mono font-semibold text-slate-200">{{ timestamps.berlin_display or timestamps.utc_display }}</p>
+                        {% if timestamps.berlin_display %}
+                        <p class="print-text-muted font-mono text-[11px] text-slate-400">UTC: {{ timestamps.utc_display }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="print-subcard bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-1">
+                        <span class="print-text-muted text-[11px] uppercase tracking-wider font-semibold text-slate-400">Ausgangs-SHA-256 (Versandvideo)</span>
+                        <p class="print-hash font-mono text-[11px] text-emerald-400 break-all select-all">{{ inspection.packing_sha256 or 'Nicht verfügbar' }}</p>
+                    </div>
+                </div>
+                {% endif %}
+
                 {% if video_available %}
                 <!-- Aktiver Videoplayer (Fallback bei 404/Ladefehler über onerror) -->
-                <div id="videoPlayerContainer" class="space-y-2.5">
+                <div id="packingVideoContainer" class="space-y-2.5">
                     <div class="rounded-xl overflow-hidden bg-black border border-slate-700 shadow-xl">
                         <video
                             id="packingVideo"
@@ -298,7 +341,7 @@
                             controls
                             playsinline
                             preload="metadata"
-                            onerror="handleVideoUnavailable()"
+                            onerror="handleVideoUnavailable('packing')"
                             class="w-full max-h-[540px] bg-black"
                         >
                             Ihr Browser unterstützt die Wiedergabe dieses Videoformats nicht.
@@ -317,7 +360,7 @@
 
                 <!-- DSGVO-Hinweis bei abgelaufener Aufbewahrungsfrist (>180 Tage) oder entfernter Datei in R2 -->
                 <div
-                    id="videoExpiredNotice"
+                    id="packingExpiredNotice"
                     class="print-subcard {% if video_available %}hidden{% endif %} bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 sm:p-6 space-y-4"
                     role="status"
                 >
@@ -354,6 +397,153 @@
                 </div>
             </section>
 
+            {% if has_retoure %}
+            <!-- Chronologischer Übergang Versand → Retoure -->
+            <div class="flex items-center justify-center gap-3 py-1" translate="no">
+                <div class="h-px flex-1 bg-slate-700"></div>
+                <span class="px-3.5 py-1 rounded-full bg-slate-900 border border-sky-500/40 text-sky-300 text-xs font-semibold">
+                    ↓ Versand → Retoure (chronologisch verknüpft)
+                </span>
+                <div class="h-px flex-1 bg-slate-700"></div>
+            </div>
+
+            <!-- Block 2: Retouren-Eingangsprüfung (Rücksendung) -->
+            <section class="print-subcard bg-slate-900/45 border border-emerald-500/40 rounded-xl p-4 sm:p-5 space-y-4" translate="no">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <span class="text-[11px] uppercase tracking-wider font-semibold text-emerald-400">Stufe 2 · Wareneingang im Lager (Retouren-Check)</span>
+                        <h2 class="print-text-dark text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                            <span>🔄</span>
+                            <span>2. Retouren-Eingangsprüfung (Rücksendung)</span>
+                        </h2>
+                    </div>
+
+                    <span
+                        id="retoureRetentionBadge"
+                        class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full w-fit {% if retoure_video_available %}bg-emerald-500/10 border border-emerald-500/35 text-emerald-300{% else %}bg-amber-500/10 border border-amber-500/40 text-amber-300{% endif %}"
+                    >
+                        {% if retoure_video_available %}
+                            <span>⏳</span>
+                            <span>
+                                Verfügbar ({{ retention_days }}-Tage-Aufbewahrungsfrist{% if retoure_timestamps and retoure_timestamps.expires_at_display %}, bis {{ retoure_timestamps.expires_at_display }}{% endif %})
+                            </span>
+                        {% else %}
+                            <span>🛡️</span>
+                            <span>DSGVO-Archivstatus · Retouren-Hash gültig</span>
+                        {% endif %}
+                    </span>
+                </div>
+
+                <!-- Retoure Zeitstempel & SHA-256 -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="print-subcard bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                        <p class="print-text-muted text-xs uppercase tracking-wider font-semibold text-slate-400">
+                            Server-Zeitstempel der Retouren-Öffnung
+                        </p>
+                        {% if retoure_timestamps and retoure_timestamps.berlin_display %}
+                        <p class="print-text-dark text-sm sm:text-base font-semibold font-mono text-white">
+                            {{ retoure_timestamps.berlin_display }}
+                        </p>
+                        <p class="print-text-muted text-[11px] font-mono text-slate-400">
+                            UTC: {{ retoure_timestamps.utc_display }} · ISO-8601: {{ retoure_timestamps.utc_iso }}
+                        </p>
+                        {% elif retoure_timestamps %}
+                        <p class="print-text-dark text-sm sm:text-base font-semibold font-mono text-white">
+                            {{ retoure_timestamps.utc_display }}
+                        </p>
+                        {% if retoure_timestamps.utc_iso %}
+                        <p class="print-text-muted text-[11px] font-mono text-slate-400">
+                            ISO-8601: {{ retoure_timestamps.utc_iso }}
+                        </p>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+
+                    <div class="print-subcard bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="print-text-muted text-xs uppercase tracking-wider font-semibold text-slate-400">
+                                Retoure SHA-256-Prüfwert
+                            </p>
+                            {% if inspection.retoure_sha256 %}
+                            <button
+                                type="button"
+                                data-copy-value="{{ inspection.retoure_sha256 }}"
+                                data-default-label="Retoure SHA-256 kopieren"
+                                onclick="copyFromButton(this)"
+                                class="no-print inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-semibold px-2.5 py-1 rounded-lg transition cursor-pointer"
+                            >
+                                <span>🔐</span>
+                                <span class="copy-label">Retoure SHA-256 kopieren</span>
+                            </button>
+                            {% endif %}
+                        </div>
+                        <div class="print-hash font-mono text-xs text-emerald-400 break-all bg-slate-950 p-2.5 rounded-lg border border-slate-800 select-all">
+                            {{ inspection.retoure_sha256 or 'Nicht verfügbar' }}
+                        </div>
+                    </div>
+                </div>
+
+                {% if retoure_video_available %}
+                <div id="retoureVideoContainer" class="space-y-2.5">
+                    <div class="rounded-xl overflow-hidden bg-black border border-slate-700 shadow-xl">
+                        <video
+                            id="retoureVideo"
+                            src="{{ inspection.retoure_video_url }}"
+                            controls
+                            playsinline
+                            preload="metadata"
+                            onerror="handleVideoUnavailable('retoure')"
+                            class="w-full max-h-[540px] bg-black"
+                        >
+                            Ihr Browser unterstützt die Wiedergabe dieses Videoformats nicht.
+                        </video>
+                    </div>
+                    <p class="no-print text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+                        <span>Ununterbrochene Live-Aufzeichnung der Rücksendungs-Öffnung im Lager des Verkäufers (inkl. Rücksende-Etikett &amp; Inhalt).</span>
+                        {% if retoure_timestamps and retoure_timestamps.days_remaining > 0 %}
+                        <span class="text-slate-400">
+                            Automatische Löschung nach {{ retention_days }} Tagen (DSGVO / PayPal-Käuferschutz) in ca. <strong class="text-slate-200">{{ retoure_timestamps.days_remaining }} {% if retoure_timestamps.days_remaining == 1 %}Tag{% else %}Tagen{% endif %}</strong>.
+                        </span>
+                        {% endif %}
+                    </p>
+                </div>
+                {% endif %}
+
+                <div
+                    id="retoureExpiredNotice"
+                    class="print-subcard {% if retoure_video_available %}hidden{% endif %} bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 sm:p-6 space-y-4"
+                    role="status"
+                >
+                    <div class="flex items-start gap-3.5">
+                        <div class="shrink-0 w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-lg">
+                            🛡️
+                        </div>
+                        <div class="space-y-1.5">
+                            <h3 class="print-text-dark text-sm sm:text-base font-bold text-amber-300">
+                                Retouren-Videodatei nach Ablauf der {{ retention_days }}-Tage-Aufbewahrungsfrist gemäß DSGVO / PayPal-Käuferschutz automatisch gelöscht
+                            </h3>
+                            <p class="print-text-muted text-xs sm:text-sm text-slate-300 leading-relaxed">
+                                Entsprechend Art. 5 Abs. 1 lit. e DSGVO und der {{ retention_days }}-Tage-Frist des PayPal-Käuferschutzes
+                                wird die Retouren-Videodatei nach <strong>{{ retention_days }} Tagen</strong> automatisch aus Cloudflare R2 entfernt.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="bg-emerald-500/10 border border-emerald-500/35 rounded-lg p-3.5 sm:p-4 flex items-start gap-3">
+                        <span class="text-emerald-400 text-base shrink-0 mt-0.5">✅</span>
+                        <div class="space-y-1">
+                            <p class="print-text-dark text-xs sm:text-sm font-semibold text-emerald-300">
+                                Retouren-Zertifikat, Server-Zeitstempel und Retoure SHA-256 bleiben vollständig gültig
+                            </p>
+                            <p class="print-text-muted text-xs text-slate-300 leading-relaxed">
+                                Der dokumentierte Zustand der Rücksendung sowie der zugehörige SHA-256-Prüfwert behalten ihre volle Beweiskraft.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            {% endif %}
+
             <!-- Prüfkriterien & Hinweis für Streitfallprüfer -->
             <section class="print-subcard bg-slate-900/60 border border-slate-700/80 rounded-xl p-4 sm:p-5 space-y-3" translate="no">
                 <h3 class="print-text-dark text-xs uppercase tracking-wider font-bold text-slate-300">
@@ -387,10 +577,11 @@
     </div>
 
     <script>
-        function handleVideoUnavailable() {
-            const container = document.getElementById('videoPlayerContainer');
-            const notice = document.getElementById('videoExpiredNotice');
-            const badge = document.getElementById('retentionStatusBadge');
+        function handleVideoUnavailable(stage = 'packing') {
+            const isRetoure = (stage === 'retoure');
+            const container = document.getElementById(isRetoure ? 'retoureVideoContainer' : 'packingVideoContainer');
+            const notice = document.getElementById(isRetoure ? 'retoureExpiredNotice' : 'packingExpiredNotice');
+            const badge = document.getElementById(isRetoure ? 'retoureRetentionBadge' : 'packingRetentionBadge');
 
             if (container) {
                 container.classList.add('hidden');
@@ -400,13 +591,19 @@
             }
             if (badge) {
                 badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full w-fit bg-amber-500/10 border border-amber-500/40 text-amber-300';
-                badge.innerHTML = '<span>🛡️</span><span>DSGVO-Archivstatus · Zertifikat &amp; Hash gültig</span>';
+                badge.innerHTML = isRetoure
+                    ? '<span>🛡️</span><span>DSGVO-Archivstatus · Retouren-Hash gültig</span>'
+                    : '<span>🛡️</span><span>DSGVO-Archivstatus · Zertifikat &amp; Hash gültig</span>';
             }
         }
 
         const packingVideoEl = document.getElementById('packingVideo');
         if (packingVideoEl) {
-            packingVideoEl.addEventListener('error', handleVideoUnavailable);
+            packingVideoEl.addEventListener('error', () => handleVideoUnavailable('packing'));
+        }
+        const retoureVideoEl = document.getElementById('retoureVideo');
+        if (retoureVideoEl) {
+            retoureVideoEl.addEventListener('error', () => handleVideoUnavailable('retoure'));
         }
 
         function copyFromButton(buttonEl) {

@@ -68,8 +68,12 @@ class Inspection(Base):
     tracking_id = Column(String(100), unique=True, index=True, nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     secret_pin = Column(String(20), nullable=True, default="")
+    customer_ref = Column(String(255), nullable=True)
     packing_video_url = Column(Text, nullable=True)
     packing_sha256 = Column(String(64), nullable=True)
+    retoure_video_url = Column(Text, nullable=True)
+    retoure_sha256 = Column(String(64), nullable=True)
+    retoure_created_at = Column(DateTime, nullable=True)
     unboxing_video_url = Column(Text, nullable=True)
     unboxing_sha256 = Column(String(64), nullable=True)
     status = Column(String(50), default="verified")  # verified, unboxing_started, unboxed, disputed
@@ -79,12 +83,41 @@ class Inspection(Base):
 
 Base.metadata.create_all(bind=engine)
 
-if not DATABASE_URL.startswith("sqlite"):
-    try:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE inspections ALTER COLUMN secret_pin DROP NOT NULL"))
-    except Exception:
-        pass
+
+def run_safe_schema_migrations() -> None:
+    """Sichere, idempotente Schema-Migrationen für bestehende Neon-PostgreSQL- und SQLite-Tabellen."""
+    if DATABASE_URL.startswith("sqlite"):
+        sqlite_columns = [
+            ("customer_ref", "ALTER TABLE inspections ADD COLUMN customer_ref VARCHAR(255)"),
+            ("retoure_video_url", "ALTER TABLE inspections ADD COLUMN retoure_video_url TEXT"),
+            ("retoure_sha256", "ALTER TABLE inspections ADD COLUMN retoure_sha256 VARCHAR(64)"),
+            ("retoure_created_at", "ALTER TABLE inspections ADD COLUMN retoure_created_at DATETIME"),
+        ]
+        try:
+            with engine.begin() as conn:
+                existing_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(inspections)")).fetchall()}
+                for col_name, ddl in sqlite_columns:
+                    if col_name not in existing_cols:
+                        conn.execute(text(ddl))
+        except Exception:
+            pass
+    else:
+        pg_statements = [
+            "ALTER TABLE inspections ALTER COLUMN secret_pin DROP NOT NULL",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS customer_ref VARCHAR(255)",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_video_url TEXT",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_sha256 VARCHAR(64)",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_created_at TIMESTAMP",
+        ]
+        for ddl in pg_statements:
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text(ddl))
+            except Exception:
+                pass
+
+
+run_safe_schema_migrations()
 
 
 def get_db():
@@ -201,6 +234,83 @@ def detect_reference_info(tracking_id: str) -> dict:
         "carrier_hint": "Bestell- / Referenznummer",
         "is_order_id": True,
     }
+
+
+_ORDER_REF_PREFIXES = (
+    "bestellnr", "bestellung", "auftrag", "auftragsnr", "order",
+    "nr", "id", "ebay", "amazon", "paypal", "kleinanzeigen", "ref",
+)
+
+
+def _mask_email(token: str) -> str:
+    local, domain = token.split("@", 1)
+    masked_local = (local[0] + "***") if local else "***"
+    if "." in domain:
+        dom_name, tld = domain.rsplit(".", 1)
+        masked_dom = (dom_name[0] + "***") if dom_name else "***"
+        return f"{masked_local}@{masked_dom}.{tld}"
+    return f"{masked_local}@{domain[0]}***" if domain else f"{masked_local}@***"
+
+
+def _mask_surname(word: str) -> str:
+    if len(word) <= 3:
+        return word[0] + "***"
+    return word[:2] + "***"
+
+
+def _is_order_or_code_token(token: str) -> bool:
+    if "@" in token:
+        return False
+    if any(ch.isdigit() for ch in token) or "#" in token:
+        return True
+    normalized = re.sub(r"[^a-zäöüß]", "", token.lower())
+    return normalized in _ORDER_REF_PREFIXES
+
+
+def mask_customer_ref_dsgvo(raw_ref: Optional[str]) -> Optional[str]:
+    """Kürzt Kundendaten DSGVO-konform für das öffentliche Zertifikat (ohne vollständigen Klarnamen)."""
+    if not raw_ref or not raw_ref.strip():
+        return None
+
+    parts = re.split(r"(\s*[/|;,]\s*)", raw_ref.strip())
+    masked_parts = []
+
+    for part in parts:
+        if not part:
+            continue
+        if re.match(r"^\s*[/|;,]\s*$", part):
+            masked_parts.append(f" {part.strip()} ")
+            continue
+
+        tokens = part.split()
+        # Identify name-token indices (not emails, not order/number tokens)
+        name_indices = [
+            idx for idx, tok in enumerate(tokens)
+            if "@" not in tok and not _is_order_or_code_token(tok) and re.search(r"[A-Za-zÄÖÜäöüß]", tok)
+        ]
+
+        out_tokens = []
+        for idx, tok in enumerate(tokens):
+            if "@" in tok:
+                out_tokens.append(_mask_email(tok))
+            elif idx in name_indices:
+                pos_in_names = name_indices.index(idx)
+                clean_letters = re.sub(r"[^A-Za-zÄÖÜäöüß\-]", "", tok)
+                if not clean_letters:
+                    out_tokens.append(tok)
+                elif len(name_indices) >= 2 and pos_in_names < len(name_indices) - 1:
+                    # First/middle name -> Initial (e.g., "Max" -> "M.")
+                    out_tokens.append(f"{clean_letters[0]}.")
+                else:
+                    # Surname or single name -> "Mu***"
+                    out_tokens.append(_mask_surname(clean_letters))
+            else:
+                out_tokens.append(tok)
+
+        masked_parts.append(" ".join(out_tokens))
+
+    result = "".join(masked_parts).strip()
+    return result or None
 
 
 def check_video_available(video_url: Optional[str]) -> bool:
@@ -375,8 +485,53 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/inspection", response_class=HTMLResponse)
-async def inspection_page(request: Request):
-    return templates.TemplateResponse(request=request, name="inspection.html")
+async def inspection_page(
+    request: Request,
+    mode: Optional[str] = None,
+    tracking_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    active_mode = "retoure" if (mode or "").strip().lower() == "retoure" else "packing"
+    prefill_tracking = (tracking_id or "").strip()
+    existing_inspection = None
+    retoure_already_done = False
+    retoure_error = None
+
+    if active_mode == "retoure":
+        user_id = request.session.get("user_id")
+        if not user_id:
+            return RedirectResponse(url="/login", status_code=303)
+        user = db.query(User).filter(User.id == user_id).first()
+        if not user:
+            request.session.clear()
+            return RedirectResponse(url="/login", status_code=303)
+
+        if not prefill_tracking:
+            retoure_error = "Keine Sendungs- oder Auftragsnummer für die Retouren-Eingangsprüfung angegeben."
+        else:
+            found = db.query(Inspection).filter(Inspection.tracking_id == prefill_tracking).first()
+            if not found:
+                retoure_error = f"Sendung #{prefill_tracking} wurde nicht gefunden."
+            elif found.user_id != user.id and not user.is_admin:
+                retoure_error = "Zugriff verweigert: Diese Sendung gehört zu einem anderen Konto."
+            elif not found.packing_video_url:
+                retoure_error = f"Für #{found.tracking_id} liegt noch kein Ausgangs-Verpackungsvideo vor."
+            else:
+                existing_inspection = found
+                prefill_tracking = found.tracking_id
+                retoure_already_done = bool(found.retoure_video_url)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="inspection.html",
+        context={
+            "mode": active_mode,
+            "prefill_tracking_id": prefill_tracking,
+            "existing_inspection": existing_inspection,
+            "retoure_already_done": retoure_already_done,
+            "retoure_error": retoure_error,
+        },
+    )
 
 
 @app.get("/api/check-tracking")
@@ -384,11 +539,33 @@ async def check_tracking_availability(
     request: Request,
     tracking_id: str,
     is_order_id: bool = False,
+    mode: str = "packing",
     db: Session = Depends(get_db),
 ):
     user_id = request.session.get("user_id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Bitte melden Sie sich an, um eine Prüfung zu erstellen.")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
+
+    active_mode = (mode or "packing").strip().lower()
+    if active_mode == "retoure":
+        clean_id = tracking_id.strip()
+        existing = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Ursprüngliche Sendung nicht gefunden.")
+        if existing.user_id != user.id and not user.is_admin:
+            raise HTTPException(status_code=403, detail="Zugriff verweigert.")
+        encoded_id = quote(existing.tracking_id, safe="")
+        return JSONResponse({
+            "tracking_id": existing.tracking_id,
+            "exists": True,
+            "retoure_exists": bool(existing.retoure_video_url),
+            "report_url": f"/report/{encoded_id}",
+            "customer_ref": existing.customer_ref or "",
+        })
 
     clean_id = validate_tracking_id(tracking_id, is_order_id=is_order_id)
     existing = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
@@ -408,6 +585,7 @@ async def upload_packing_video(
     secret_pin: Optional[str] = Form(None),
     is_order_id: bool = Form(False),
     client_sha256: Optional[str] = Form(None),
+    customer_ref: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     user_id = request.session.get("user_id")
@@ -419,6 +597,7 @@ async def upload_packing_video(
         raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
 
     clean_id = validate_tracking_id(tracking_id, is_order_id=is_order_id)
+    clean_customer_ref = customer_ref.strip()[:255] if customer_ref and customer_ref.strip() else None
     encoded_id = quote(clean_id, safe="")
     report_path = f"/report/{encoded_id}"
     certificate_url = f"{APP_BASE_URL.rstrip('/')}{report_path}"
@@ -476,6 +655,7 @@ async def upload_packing_video(
         tracking_id=clean_id,
         user_id=user.id,
         secret_pin=(secret_pin.strip() if secret_pin else ""),
+        customer_ref=clean_customer_ref,
         packing_video_url=video_url,
         packing_sha256=sha256_hash,
         status="verified",
@@ -486,6 +666,89 @@ async def upload_packing_video(
     return JSONResponse({
         "success": True,
         "tracking_id": clean_id,
+        "sha256": sha256_hash,
+        "report_url": report_path,
+        "certificate_url": certificate_url,
+    })
+
+
+@app.post("/api/upload-retoure")
+async def upload_retoure_video(
+    request: Request,
+    file: UploadFile = File(...),
+    tracking_id: str = Form(...),
+    client_sha256: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Bitte melden Sie sich an, um eine Retouren-Prüfung zu speichern.")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
+
+    clean_id = tracking_id.strip()
+    inspection = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
+    if not inspection:
+        raise HTTPException(status_code=404, detail="Ursprüngliche Sendung nicht gefunden.")
+
+    if inspection.user_id != user.id and not user.is_admin:
+        raise HTTPException(status_code=403, detail="Zugriff verweigert: Diese Sendung gehört zu einem anderen Konto.")
+
+    if not inspection.packing_video_url:
+        raise HTTPException(status_code=400, detail="Für diese Sendung existiert noch kein Ausgangs-Verpackungsvideo.")
+
+    encoded_id = quote(inspection.tracking_id, safe="")
+    report_path = f"/report/{encoded_id}"
+    certificate_url = f"{APP_BASE_URL.rstrip('/')}{report_path}"
+
+    # Ein-Take-Sperre für Retouren (max. 1 Retouren-Video pro Sendung)
+    if inspection.retoure_video_url:
+        if (
+            client_sha256
+            and inspection.retoure_sha256
+            and inspection.retoure_sha256.lower() == client_sha256.strip().lower()
+        ):
+            return JSONResponse({
+                "success": True,
+                "mode": "retoure",
+                "tracking_id": inspection.tracking_id,
+                "sha256": inspection.retoure_sha256,
+                "report_url": report_path,
+                "certificate_url": certificate_url,
+                "already_sealed": True,
+            })
+        raise HTTPException(
+            status_code=409,
+            detail="Für diese Sendung existiert bereits eine versiegelte Retouren-Eingangsprüfung. Eine Überschreibung ist ausgeschlossen.",
+        )
+
+    video_bytes = await file.read()
+    if not video_bytes:
+        raise HTTPException(status_code=400, detail="Leere Videodatei: Keine Aufnahmedaten empfangen.")
+
+    sha256_hash = hashlib.sha256(video_bytes).hexdigest()
+    if client_sha256 and client_sha256.strip().lower() != sha256_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="Integritätsprüfung fehlgeschlagen: Der übertragene Videostream stimmt nicht mit dem lokalen SHA-256-Prüfwert überein.",
+        )
+
+    owner = db.query(User).filter(User.id == inspection.user_id).first() if inspection.user_id else user
+    plan_cfg = get_user_plan_config(owner)
+    filename = f"{plan_cfg['r2_prefix']}/retoure_{inspection.tracking_id}_{uuid.uuid4().hex[:6]}.webm"
+    video_url = upload_bytes_to_storage(video_bytes, filename, file.content_type or "video/webm")
+
+    inspection.retoure_video_url = video_url
+    inspection.retoure_sha256 = sha256_hash
+    inspection.retoure_created_at = datetime.utcnow()
+    db.commit()
+
+    return JSONResponse({
+        "success": True,
+        "mode": "retoure",
+        "tracking_id": inspection.tracking_id,
         "sha256": sha256_hash,
         "report_url": report_path,
         "certificate_url": certificate_url,
@@ -719,6 +982,23 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
     qr_url = f"/api/qr/{encoded_id}?target=report"
     cert_year = inspection.created_at.year if inspection.created_at else datetime.utcnow().year
     certificate_id = f"PPI-{cert_year}-{inspection.id:06d}"
+    masked_customer_ref = mask_customer_ref_dsgvo(inspection.customer_ref)
+
+    has_retoure = bool(inspection.retoure_video_url or inspection.retoure_sha256)
+    retoure_timestamps = None
+    retoure_video_expired = False
+    retoure_video_available = False
+
+    if has_retoure:
+        retoure_timestamps = format_certificate_timestamps(inspection.retoure_created_at or inspection.created_at)
+        has_retoure_url = bool(inspection.retoure_video_url and inspection.retoure_video_url.strip())
+        if retoure_timestamps["age_expired"] or not has_retoure_url:
+            retoure_video_expired = True
+            retoure_video_available = False
+        else:
+            retoure_exists = await run_in_threadpool(check_video_available, inspection.retoure_video_url)
+            retoure_video_expired = not retoure_exists
+            retoure_video_available = retoure_exists
 
     return templates.TemplateResponse(
         request=request,
@@ -729,9 +1009,14 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
             "certificate_url": certificate_url,
             "qr_url": qr_url,
             "reference_info": reference_info,
+            "masked_customer_ref": masked_customer_ref,
             "timestamps": timestamps,
             "video_expired": video_expired,
             "video_available": video_available,
+            "has_retoure": has_retoure,
+            "retoure_timestamps": retoure_timestamps,
+            "retoure_video_expired": retoure_video_expired,
+            "retoure_video_available": retoure_video_available,
             "retention_days": VIDEO_RETENTION_DAYS,
             "is_logged_in": bool(request.session.get("user_id")),
         },

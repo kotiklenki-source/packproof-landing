@@ -1,37 +1,41 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" translate="no">
 <head>
     <meta charset="UTF-8">
+    <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PackProof - Dashboard</title>
+    <title>PackProof Inspection — Verkäufer-Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex">
+<body class="bg-slate-900 text-white min-h-screen flex antialiased">
 
-    <!-- Боковая панель навигации (Sidebar) -->
-    <aside class="w-64 bg-slate-800 border-r border-slate-700 flex flex-col justify-between hidden md:flex">
+    <!-- Seitenleiste (Sidebar) -->
+    <aside class="w-64 bg-slate-800 border-r border-slate-700 flex flex-col justify-between hidden md:flex" translate="no">
         <div>
             <div class="p-6 border-b border-slate-700">
-                <a href="/" class="text-2xl font-extrabold tracking-wider text-indigo-400">PackProof</a>
-                <p class="text-xs text-slate-400 mt-1">Angemeldet als: <span class="text-slate-200 font-medium">{{ email }}</span></p>
+                <a href="/" class="flex items-center gap-2 text-xl font-extrabold tracking-wide text-sky-400">
+                    <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-xs font-black px-2 py-0.5 rounded">PPI</span>
+                    <span>PackProof</span>
+                </a>
+                <p class="text-xs text-slate-400 mt-2 break-all">Angemeldet als:<br><span class="text-slate-200 font-medium">{{ email }}</span></p>
             </div>
 
             <nav class="p-4 space-y-2">
-                <button onclick="switchSection('aufnahme')" id="nav-aufnahme" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-indigo-600 text-white font-medium transition">
+                <button type="button" onclick="switchSection('aufnahme')" id="nav-aufnahme" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-indigo-600 text-white font-medium transition cursor-pointer">
                     <span>📹</span>
                     <span>Video-Aufnahme</span>
                 </button>
-                <button onclick="switchSection('sendungen')" id="nav-sendungen" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition">
+                <button type="button" onclick="switchSection('sendungen')" id="nav-sendungen" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition cursor-pointer">
                     <span>📦</span>
                     <span>Meine Sendungen ({{ inspections|length }})</span>
                 </button>
-                <button onclick="switchSection('streitfall')" id="nav-streitfall" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition">
+                <button type="button" onclick="switchSection('streitfall')" id="nav-streitfall" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition cursor-pointer">
                     <span>⚖️</span>
-                    <span>Streitfall öffnen</span>
+                    <span>Streitfall dokumentieren</span>
                 </button>
-                <button onclick="switchSection('tarif')" id="nav-tarif" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition">
+                <button type="button" onclick="switchSection('tarif')" id="nav-tarif" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition cursor-pointer">
                     <span>⭐</span>
-                    <span>Tarif & Account</span>
+                    <span>Tarif &amp; Konto</span>
                 </button>
 
                 {% if is_admin %}
@@ -45,7 +49,6 @@
             </nav>
         </div>
 
-        <!-- Кнопка выхода из аккаунта -->
         <div class="p-4 border-t border-slate-700">
             <a href="/logout" class="w-full flex items-center justify-center space-x-2 px-4 py-2 rounded-lg bg-rose-600/20 text-rose-400 hover:bg-rose-600 hover:text-white transition text-sm font-medium">
                 <span>Abmelden</span>
@@ -53,74 +56,144 @@
         </div>
     </aside>
 
-    <!-- Основной контент -->
+    <!-- Hauptbereich -->
     <main class="flex-1 flex flex-col min-h-screen overflow-y-auto">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center md:justify-end">
-            <a href="/" class="text-sm md:hidden text-indigo-400 font-bold">PackProof</a>
+        <header class="bg-slate-800 border-b border-slate-700 px-4 sm:px-6 py-4 flex justify-between items-center md:justify-end gap-3" translate="no">
+            <a href="/" class="flex items-center gap-2 text-sm md:hidden text-sky-400 font-bold">
+                <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-[10px] font-black px-1.5 py-0.5 rounded">PPI</span>
+                <span>PackProof</span>
+            </a>
             <div class="flex items-center space-x-3">
-                <span class="text-xs bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-3 py-1 rounded-full font-medium">Rolle: {{ role }}</span>
-                <a href="/logout" class="md:hidden text-xs bg-rose-600/20 text-rose-400 px-3 py-1 rounded-full">Logout</a>
+                <span class="text-xs bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 px-3 py-1 rounded-full font-medium">Tarif: {{ role }}</span>
+                <a href="/logout" class="md:hidden text-xs bg-rose-600/20 text-rose-400 px-3 py-1 rounded-full">Abmelden</a>
             </div>
         </header>
 
-        <div class="p-6 md:p-10 max-w-5xl w-full mx-auto flex-1">
+        <!-- Mobile Navigation -->
+        <div class="md:hidden bg-slate-800/80 border-b border-slate-700 px-4 py-2 flex gap-2 overflow-x-auto" translate="no">
+            <button type="button" onclick="switchSection('aufnahme')" id="mnav-aufnahme" class="shrink-0 text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-medium">📹 Aufnahme</button>
+            <button type="button" onclick="switchSection('sendungen')" id="mnav-sendungen" class="shrink-0 text-xs px-3 py-1.5 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700">📦 Sendungen ({{ inspections|length }})</button>
+            <button type="button" onclick="switchSection('streitfall')" id="mnav-streitfall" class="shrink-0 text-xs px-3 py-1.5 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700">⚖️ Streitfall</button>
+            <button type="button" onclick="switchSection('tarif')" id="mnav-tarif" class="shrink-0 text-xs px-3 py-1.5 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700">⭐ Tarif</button>
+        </div>
 
-            <!-- Вкладка 1: Видео-запись -->
-            <section id="section-aufnahme" class="space-y-6">
+        <div class="p-5 sm:p-6 md:p-10 max-w-5xl w-full mx-auto flex-1">
+
+            <!-- Tab 1: Video-Aufnahme -->
+            <section id="section-aufnahme" class="space-y-6" translate="no">
                 <div>
-                    <h2 class="text-2xl font-bold text-white">Paket-Inspektion & Aufnahme</h2>
-                    <p class="text-sm text-slate-400 mt-1">Starten Sie die verifizierte Aufzeichnung für Ihre Sendung.</p>
+                    <h2 class="text-2xl font-bold text-white">Verpackungs-Dokumentation (Verkäufer)</h2>
+                    <p class="text-sm text-slate-400 mt-1">Erstellen Sie ein revisionssicheres digitales Verpackungszertifikat mit SHA-256-Siegel und 180-Tage-Archivierung.</p>
                 </div>
 
                 <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl space-y-4">
                     <div class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
                         <div>
-                            <p class="font-medium text-white">Vollständige Paket-Inspektion (Hauptmodus)</p>
-                            <p class="text-xs text-slate-400 mt-0.5">Inkl. Tracking-Nummer, Timelapse-Einstellung, Käufer-PIN & QR-Bericht.</p>
+                            <p class="font-medium text-white">Neue Verpackungsaufnahme starten (Ein-Take-Verfahren)</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Inkl. Sendungs- oder Auftragsnummer, optionalem Kundennamen, SHA-256-Hash &amp; Zertifikatslink (/report/...).</p>
                         </div>
                         <a href="/inspection" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg font-medium transition shadow-md inline-block text-center shrink-0">
                             Inspektion starten →
                         </a>
                     </div>
+
+                    {% if inspections|length > 0 %}
+                    <div class="flex items-center justify-between text-xs text-slate-400 pt-1">
+                        <span>Bereits dokumentierte Sendungen: <strong class="text-slate-200">{{ inspections|length }}</strong></span>
+                        <button type="button" onclick="switchSection('sendungen')" class="text-sky-400 hover:underline font-medium cursor-pointer">
+                            Zu meinen Sendungen &amp; Retouren-Check →
+                        </button>
+                    </div>
+                    {% endif %}
                 </div>
             </section>
 
-            <!-- Вкладка 2: Мои отправления (Реальные данные из БД) -->
-            <section id="section-sendungen" class="space-y-6 hidden">
-                <div class="flex justify-between items-center">
+            <!-- Tab 2: Meine Sendungen & Retouren-Check -->
+            <section id="section-sendungen" class="space-y-5 hidden" translate="no">
+                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                     <div>
-                        <h2 class="text-2xl font-bold text-white">Meine Sendungen & Videos</h2>
-                        <p class="text-sm text-slate-400 mt-1">Historie aller gespeicherten und verifizierten Inspektionen.</p>
+                        <h2 class="text-2xl font-bold text-white">Meine Sendungen &amp; Zertifikate</h2>
+                        <p class="text-sm text-slate-400 mt-1">Übersicht aller versiegelten Versand- und Retouren-Nachweise.</p>
                     </div>
-                    <a href="/inspection" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm px-4 py-2 rounded-lg font-medium transition">+ Neue Aufnahme</a>
+                    <a href="/inspection" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm px-4 py-2 rounded-lg font-medium transition w-fit">+ Neue Aufnahme</a>
                 </div>
 
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl space-y-3">
+                <!-- Sofortsuche (JS-Filter ohne Neuladen) -->
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg space-y-2">
+                    <div class="relative flex items-center">
+                        <span class="absolute left-3.5 text-slate-400 pointer-events-none">🔍</span>
+                        <input
+                            type="text"
+                            id="shipmentSearchInput"
+                            oninput="filterShipments()"
+                            placeholder="Sofortsuche nach Kundenname, Bestellnummer, Sendungsnummer oder Datum (z. B. Mustermann, #4821, 29.11.2026)..."
+                            autocomplete="off"
+                            class="w-full pl-10 pr-10 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                        >
+                        <button
+                            type="button"
+                            id="clearSearchBtn"
+                            onclick="clearShipmentSearch()"
+                            title="Suche zurücksetzen"
+                            class="hidden absolute right-3 text-slate-400 hover:text-white text-sm px-1.5 py-0.5 rounded cursor-pointer"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                    <div class="flex justify-between items-center text-xs text-slate-400 px-0.5">
+                        <span id="searchCountLabel">{{ inspections|length }} {% if inspections|length == 1 %}Sendung{% else %}Sendungen{% endif %} angezeigt</span>
+                        <span>Filtert live nach Name, Sendungsnummer, Datum &amp; Retouren-Status</span>
+                    </div>
+                </div>
+
+                <div id="shipmentsList" class="bg-slate-800 p-5 sm:p-6 rounded-xl border border-slate-700 shadow-xl space-y-3">
                     {% for item in inspections %}
-                    <div class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <p class="font-mono font-bold text-white text-base">#{{ item.tracking_id }}</p>
-                                {% if item.status == 'verified' %}
-                                    <span class="text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-0.5 rounded-full font-medium">Verifiziert</span>
-                                {% elif item.status == 'unboxed' %}
-                                    <span class="text-xs bg-sky-500/10 text-sky-400 border border-sky-500/20 px-2.5 py-0.5 rounded-full font-medium">Unboxing abgeschlossen</span>
-                                {% elif item.status == 'disputed' %}
-                                {% elif item.status == 'unboxing_started' %}
-    <span class="text-xs bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-0.5 rounded-full font-medium">Unboxing unterbrochen</span>
-                                    <span class="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2.5 py-0.5 rounded-full font-medium">Streitfall</span>
+                    <div
+                        class="shipment-card p-4 bg-slate-900 rounded-xl border border-slate-700 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4"
+                        data-search="{{ (item.tracking_id ~ ' ' ~ (item.customer_ref or '') ~ ' ' ~ item.created_at.strftime('%d.%m.%Y %H:%M %Y-%m-%d') ~ ' ' ~ item.status ~ ' ' ~ ('retoure geprüft' if item.retoure_video_url else 'ohne retoure')) | lower }}"
+                    >
+                        <div class="space-y-1.5 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <p class="font-mono font-bold text-white text-base break-all">#{{ item.tracking_id }}</p>
+                                {% if item.status == 'disputed' %}
+                                    <span class="text-xs bg-rose-500/15 text-rose-300 border border-rose-500/40 px-2.5 py-0.5 rounded-full font-medium">⚠️ Streitfall</span>
+                                {% else %}
+                                    <span class="text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 px-2.5 py-0.5 rounded-full font-medium">✅ Versand versiegelt</span>
+                                {% endif %}
+
+                                {% if item.retoure_video_url %}
+                                    <span class="text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 px-2.5 py-0.5 rounded-full font-semibold">✅ Retoure geprüft</span>
                                 {% endif %}
                             </div>
-                            <p class="text-xs text-slate-400 mt-1">
-                                Datum: {{ item.created_at.strftime('%d.%m.%Y %H:%M') }} | Käufer-PIN: <span class="text-emerald-400 font-mono font-bold">{{ item.secret_pin }}</span>
+
+                            {% if item.customer_ref %}
+                            <p class="text-xs text-sky-300 font-medium break-words">
+                                👤 {{ item.customer_ref }}
+                            </p>
+                            {% endif %}
+
+                            <p class="text-xs text-slate-400">
+                                Versand erfasst: <span class="text-slate-300 font-mono">{{ item.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
+                                {% if item.retoure_created_at %}
+                                    · Retoure: <span class="text-emerald-300 font-mono">{{ item.retoure_created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
+                                {% endif %}
                             </p>
                         </div>
 
-                        <div class="flex items-center gap-2 shrink-0">
-                            <a href="/report/{{ item.tracking_id }}" target="_blank" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg transition">
-                                📜 Bericht & Video
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            {% if item.packing_video_url and not item.retoure_video_url %}
+                            <a
+                                href="/inspection?mode=retoure&tracking_id={{ item.tracking_id | urlencode }}"
+                                class="text-xs bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 font-semibold px-3 py-2 rounded-lg transition"
+                            >
+                                🔄 Retoure dokumentieren
                             </a>
-                            <a href="/api/qr/{{ item.tracking_id }}" download="QR_{{ item.tracking_id }}.png" class="text-xs bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 px-3 py-2 rounded-lg transition">
+                            {% endif %}
+
+                            <a href="/report/{{ item.tracking_id | urlencode }}" target="_blank" rel="noopener" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg transition">
+                                📜 Zertifikat
+                            </a>
+                            <a href="/api/qr/{{ item.tracking_id | urlencode }}?target=report" download="QR_{{ item.tracking_id }}.png" class="text-xs bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 px-3 py-2 rounded-lg transition">
                                 🏷️ QR
                             </a>
                         </div>
@@ -128,42 +201,47 @@
                     {% else %}
                     <div class="text-center py-8 text-slate-400">
                         <p class="mb-3">Sie haben noch keine Sendungen aufgezeichnet.</p>
-                        <a href="/inspection" class="text-indigo-400 hover:underline text-sm font-medium">Erste Paket-Inspektion starten →</a>
+                        <a href="/inspection" class="text-sky-400 hover:underline text-sm font-medium">Erste Verpackungs-Inspektion starten →</a>
                     </div>
                     {% endfor %}
+
+                    <div id="noSearchResults" class="hidden text-center py-8 text-slate-400">
+                        <p class="text-sm font-medium text-slate-300">Keine passenden Sendungen gefunden.</p>
+                        <p class="text-xs text-slate-500 mt-1">Prüfen Sie die Schreibweise von Kundenname, Sendungsnummer oder Datum.</p>
+                    </div>
                 </div>
             </section>
 
-            <!-- Вкладка 3: Открыть спор -->
-            <section id="section-streitfall" class="space-y-6 hidden">
+            <!-- Tab 3: Streitfall dokumentieren -->
+            <section id="section-streitfall" class="space-y-6 hidden" translate="no">
                 <div>
-                    <h2 class="text-2xl font-bold text-white">Streitfall / Reklamation öffnen</h2>
-                    <p class="text-sm text-slate-400 mt-1">Reichen Sie Beweise ein, falls die Ware beschädigt ankam oder fehlt.</p>
+                    <h2 class="text-2xl font-bold text-white">Streitfall-Notiz im Zertifikat hinterlegen</h2>
+                    <p class="text-sm text-slate-400 mt-1">Markieren Sie eine Sendung bei einem laufenden PayPal-, eBay-, Klarna- oder Transport-Streitfall.</p>
                 </div>
                 <form action="/api/dispute" method="POST" class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl space-y-4">
                     <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Sendungsnummer (Tracking-ID)</label>
-                        <input type="text" name="tracking_id" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z.B. DE123456789">
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Sendungs- oder Auftragsnummer</label>
+                        <input type="text" name="tracking_id" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. 00340434161094042557">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Beschreibung des Problems</label>
-                        <textarea name="description" rows="3" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="Problem beschreiben..."></textarea>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Beschreibung / Fallnummer</label>
+                        <textarea name="description" rows="3" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. PayPal-Fall #PP-..., Käufer behauptet leeres Paket / abweichende Rücksendung..."></textarea>
                     </div>
-                    <button type="submit" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-medium py-2.5 rounded-lg transition">Streitfall melden</button>
+                    <button type="submit" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-medium py-2.5 rounded-lg transition cursor-pointer">Streitfall-Notiz speichern</button>
                 </form>
             </section>
 
-            <!-- Вкладка 4: Тариф -->
-            <section id="section-tarif" class="space-y-6 hidden">
+            <!-- Tab 4: Tarif & Konto -->
+            <section id="section-tarif" class="space-y-6 hidden" translate="no">
                 <div>
-                    <h2 class="text-2xl font-bold text-white">Tarif & Mitgliedschaft</h2>
+                    <h2 class="text-2xl font-bold text-white">Tarif &amp; Mitgliedschaft</h2>
                 </div>
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl flex justify-between items-center">
+                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
-                        <p class="text-lg font-bold text-indigo-400">Aktueller Plan: {{ role }}</p>
-                        <p class="text-xs text-slate-400 mt-1">Inklusive SHA-256 Video-Verifizierung und Käufer-PIN.</p>
+                        <p class="text-lg font-bold text-sky-400">Aktueller Plan: {{ role }}</p>
+                        <p class="text-xs text-slate-400 mt-1">Inklusive SHA-256-Video-Versiegelung, Retouren-Check und 180-Tage-Cloud-Archivierung (DSGVO / PayPal-Käuferschutz).</p>
                     </div>
-                    <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-4 py-2 rounded-lg text-sm font-medium">Aktiv</span>
+                    <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-4 py-2 rounded-lg text-sm font-medium shrink-0">Aktiv</span>
                 </div>
             </section>
 
@@ -176,16 +254,73 @@
             sections.forEach(id => {
                 const sec = document.getElementById('section-' + id);
                 const nav = document.getElementById('nav-' + id);
-                if (id === sectionId) {
-                    sec.classList.remove('hidden');
-                    nav.classList.add('bg-indigo-600', 'text-white');
-                    nav.classList.remove('text-slate-400', 'hover:bg-slate-700', 'hover:text-white');
-                } else {
-                    sec.classList.add('hidden');
-                    nav.classList.remove('bg-indigo-600', 'text-white');
-                    nav.classList.add('text-slate-400', 'hover:bg-slate-700', 'hover:text-white');
+                const mnav = document.getElementById('mnav-' + id);
+                const active = (id === sectionId);
+                if (sec) sec.classList.toggle('hidden', !active);
+                if (nav) {
+                    if (active) {
+                        nav.classList.add('bg-indigo-600', 'text-white');
+                        nav.classList.remove('text-slate-400', 'hover:bg-slate-700', 'hover:text-white');
+                    } else {
+                        nav.classList.remove('bg-indigo-600', 'text-white');
+                        nav.classList.add('text-slate-400', 'hover:bg-slate-700', 'hover:text-white');
+                    }
+                }
+                if (mnav) {
+                    if (active) {
+                        mnav.classList.add('bg-indigo-600', 'text-white');
+                        mnav.classList.remove('text-slate-300', 'bg-slate-900/60', 'border', 'border-slate-700');
+                    } else {
+                        mnav.classList.remove('bg-indigo-600', 'text-white');
+                        mnav.classList.add('text-slate-300', 'bg-slate-900/60', 'border', 'border-slate-700');
+                    }
                 }
             });
+        }
+
+        function filterShipments() {
+            const input = document.getElementById('shipmentSearchInput');
+            const clearBtn = document.getElementById('clearSearchBtn');
+            const cards = document.querySelectorAll('.shipment-card');
+            const noResults = document.getElementById('noSearchResults');
+            const countLabel = document.getElementById('searchCountLabel');
+            if (!input) return;
+
+            const query = input.value.trim().toLowerCase();
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', query.length === 0);
+            }
+
+            const terms = query ? query.split(/\s+/) : [];
+            let visibleCount = 0;
+
+            cards.forEach(card => {
+                const hay = (card.dataset.search || '').toLowerCase();
+                const matches = terms.every(term => hay.includes(term));
+                card.classList.toggle('hidden', !matches);
+                if (matches) visibleCount++;
+            });
+
+            if (noResults && cards.length > 0) {
+                noResults.classList.toggle('hidden', visibleCount > 0);
+            }
+            if (countLabel) {
+                const total = cards.length;
+                if (query) {
+                    countLabel.textContent = `${visibleCount} von ${total} Sendungen gefunden`;
+                } else {
+                    countLabel.textContent = `${total} ${total === 1 ? 'Sendung' : 'Sendungen'} angezeigt`;
+                }
+            }
+        }
+
+        function clearShipmentSearch() {
+            const input = document.getElementById('shipmentSearchInput');
+            if (input) {
+                input.value = '';
+                filterShipments();
+                input.focus();
+            }
         }
     </script>
 </body>
