@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, ForeignKey, Text
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, ForeignKey, Text, text
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 # ==========================================
@@ -67,7 +67,7 @@ class Inspection(Base):
     id = Column(Integer, primary_key=True, index=True)
     tracking_id = Column(String(100), unique=True, index=True, nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    secret_pin = Column(String(20), nullable=False)
+    secret_pin = Column(String(20), nullable=True, default="")
     packing_video_url = Column(Text, nullable=True)
     packing_sha256 = Column(String(64), nullable=True)
     unboxing_video_url = Column(Text, nullable=True)
@@ -78,6 +78,13 @@ class Inspection(Base):
 
 
 Base.metadata.create_all(bind=engine)
+
+if not DATABASE_URL.startswith("sqlite"):
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE inspections ALTER COLUMN secret_pin DROP NOT NULL"))
+    except Exception:
+        pass
 
 
 def get_db():
@@ -162,7 +169,7 @@ def validate_tracking_id(raw_code: str, is_order_id: bool = False) -> str:
     )
 
 
-VIDEO_RETENTION_DAYS = 30
+VIDEO_RETENTION_DAYS = 180
 
 
 def get_r2_client(timeout_seconds: int = 5):
@@ -372,13 +379,35 @@ async def inspection_page(request: Request):
     return templates.TemplateResponse(request=request, name="inspection.html")
 
 
+@app.get("/api/check-tracking")
+async def check_tracking_availability(
+    request: Request,
+    tracking_id: str,
+    is_order_id: bool = False,
+    db: Session = Depends(get_db),
+):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Bitte melden Sie sich an, um eine Prüfung zu erstellen.")
+
+    clean_id = validate_tracking_id(tracking_id, is_order_id=is_order_id)
+    existing = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
+    encoded_id = quote(clean_id, safe="")
+    return JSONResponse({
+        "tracking_id": clean_id,
+        "exists": existing is not None,
+        "report_url": f"/report/{encoded_id}" if existing else None,
+    })
+
+
 @app.post("/api/upload")
 async def upload_packing_video(
     request: Request,
     file: UploadFile = File(...),
     tracking_id: str = Form(...),
-    secret_pin: str = Form(...),
+    secret_pin: Optional[str] = Form(None),
     is_order_id: bool = Form(False),
+    client_sha256: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     user_id = request.session.get("user_id")
@@ -390,12 +419,30 @@ async def upload_packing_video(
         raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
 
     clean_id = validate_tracking_id(tracking_id, is_order_id=is_order_id)
+    encoded_id = quote(clean_id, safe="")
+    report_path = f"/report/{encoded_id}"
+    certificate_url = f"{APP_BASE_URL.rstrip('/')}{report_path}"
 
     existing = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
     if existing:
+        # Idempotenter Retry nach Verbindungsabbruch: gleicher Verkäufer + identischer SHA-256-Hash
+        if (
+            existing.user_id == user.id
+            and client_sha256
+            and existing.packing_sha256
+            and existing.packing_sha256.lower() == client_sha256.strip().lower()
+        ):
+            return JSONResponse({
+                "success": True,
+                "tracking_id": existing.tracking_id,
+                "sha256": existing.packing_sha256,
+                "report_url": report_path,
+                "certificate_url": certificate_url,
+                "already_sealed": True,
+            })
         raise HTTPException(
             status_code=409,
-            detail="Für diese Sendungs-ID existiert bereits ein versiegelter Verpackungsnachweis.",
+            detail="Für diese Sendungs- oder Auftragsnummer existiert bereits ein versiegelter Verpackungsnachweis. Eine Überschreibung ist ausgeschlossen.",
         )
 
     plan_cfg = get_user_plan_config(user)
@@ -412,14 +459,23 @@ async def upload_packing_video(
         )
 
     video_bytes = await file.read()
+    if not video_bytes:
+        raise HTTPException(status_code=400, detail="Leere Videodatei: Keine Aufnahmedaten empfangen.")
+
     sha256_hash = hashlib.sha256(video_bytes).hexdigest()
+    if client_sha256 and client_sha256.strip().lower() != sha256_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="Integritätsprüfung fehlgeschlagen: Der übertragene Videostream stimmt nicht mit dem lokalen SHA-256-Prüfwert überein.",
+        )
+
     filename = f"{plan_cfg['r2_prefix']}/pack_{clean_id}_{uuid.uuid4().hex[:6]}.webm"
     video_url = upload_bytes_to_storage(video_bytes, filename, file.content_type or "video/webm")
 
     new_item = Inspection(
         tracking_id=clean_id,
         user_id=user.id,
-        secret_pin=secret_pin.strip(),
+        secret_pin=(secret_pin.strip() if secret_pin else ""),
         packing_video_url=video_url,
         packing_sha256=sha256_hash,
         status="verified",
@@ -427,15 +483,18 @@ async def upload_packing_video(
     db.add(new_item)
     db.commit()
 
-    return JSONResponse({"success": True, "tracking_id": clean_id, "sha256": sha256_hash})
+    return JSONResponse({
+        "success": True,
+        "tracking_id": clean_id,
+        "sha256": sha256_hash,
+        "report_url": report_path,
+        "certificate_url": certificate_url,
+    })
 
 @app.get("/api/qr/{tracking_id}")
 async def get_qr_image(tracking_id: str, target: Optional[str] = None):
     encoded_id = quote(tracking_id.strip(), safe="")
-    if target == "report":
-        qr_target_url = f"{APP_BASE_URL.rstrip('/')}/report/{encoded_id}"
-    else:
-        qr_target_url = f"{APP_BASE_URL.rstrip('/')}/verify?id={encoded_id}"
+    qr_target_url = f"{APP_BASE_URL.rstrip('/')}/report/{encoded_id}"
     qr = qrcode.QRCode(version=1, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=2)
     qr.add_data(qr_target_url)
     qr.make(fit=True)

@@ -264,7 +264,7 @@
                 </div>
             </div>
 
-            <!-- Videobeweis der Verkäufer-Verpackung + 30-Tage-DSGVO-Behandlung -->
+            <!-- Videobeweis der Verkäufer-Verpackung + 180-Tage-Aufbewahrungsfrist (DSGVO / PayPal-Käuferschutz) -->
             <section class="space-y-3 pt-2" translate="no">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <h2 class="print-text-dark text-base sm:text-lg font-bold text-white flex items-center gap-2">
@@ -279,7 +279,7 @@
                         {% if video_available %}
                             <span>⏳</span>
                             <span>
-                                Verfügbar ({{ retention_days }}-Tage-Speicherfrist{% if timestamps.expires_at_display %}, bis {{ timestamps.expires_at_display }}{% endif %})
+                                Verfügbar ({{ retention_days }}-Tage-Aufbewahrungsfrist{% if timestamps.expires_at_display %}, bis {{ timestamps.expires_at_display }}{% endif %})
                             </span>
                         {% else %}
                             <span>🛡️</span>
@@ -308,14 +308,14 @@
                         <span>Ununterbrochene Live-Aufzeichnung des Verkäufers vor dem Versand (Originaldatei).</span>
                         {% if timestamps.days_remaining > 0 %}
                         <span class="text-slate-400">
-                            Automatische DSGVO-Löschung in ca. <strong class="text-slate-200">{{ timestamps.days_remaining }} {% if timestamps.days_remaining == 1 %}Tag{% else %}Tagen{% endif %}</strong>.
+                            Automatische Löschung nach {{ retention_days }} Tagen (DSGVO / PayPal-Käuferschutz) in ca. <strong class="text-slate-200">{{ timestamps.days_remaining }} {% if timestamps.days_remaining == 1 %}Tag{% else %}Tagen{% endif %}</strong>.
                         </span>
                         {% endif %}
                     </p>
                 </div>
                 {% endif %}
 
-                <!-- DSGVO-Hinweis bei abgelaufener Speicherfrist (>30 Tage) oder entfernter Datei in R2 -->
+                <!-- DSGVO-Hinweis bei abgelaufener Aufbewahrungsfrist (>180 Tage) oder entfernter Datei in R2 -->
                 <div
                     id="videoExpiredNotice"
                     class="print-subcard {% if video_available %}hidden{% endif %} bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 sm:p-6 space-y-4"
@@ -327,11 +327,12 @@
                         </div>
                         <div class="space-y-1.5">
                             <h3 class="print-text-dark text-sm sm:text-base font-bold text-amber-300">
-                                Videodatei nach Ablauf der {{ retention_days }}-tägigen Speicherfrist gemäß DSGVO automatisch gelöscht
+                                Videodatei nach Ablauf der {{ retention_days }}-Tage-Aufbewahrungsfrist gemäß DSGVO / PayPal-Käuferschutz automatisch gelöscht
                             </h3>
                             <p class="print-text-muted text-xs sm:text-sm text-slate-300 leading-relaxed">
-                                Zur Einhaltung des Grundsatzes der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) werden
-                                Verpackungsvideos nach <strong>{{ retention_days }} Tagen</strong> automatisch und unwiderruflich
+                                Zur Einhaltung des Grundsatzes der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) und
+                                entsprechend der maximalen <strong>{{ retention_days }}-Tage-Frist des PayPal-Käuferschutzes</strong>
+                                werden Verpackungsvideos nach <strong>{{ retention_days }} Tagen</strong> automatisch und unwiderruflich
                                 aus dem Cloud-Speicher (Cloudflare R2) entfernt.
                             </p>
                         </div>

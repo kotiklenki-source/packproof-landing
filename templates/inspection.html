@@ -4,16 +4,23 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PackProof Inspektion — Verpackungsnachweis</title>
+    <title>PackProof Inspektion — Verpackungsnachweis (Verkäufer)</title>
     <style>
         :root {
             --bg-color: #0f172a;
             --card-bg: #1e293b;
+            --panel-bg: #0f172a;
+            --border-color: #334155;
             --accent: #38bdf8;
             --ppi-green: #22c55e;
             --text-color: #f8fafc;
             --danger: #ef4444;
+            --warning: #f59e0b;
             --subtext: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
         }
 
         body {
@@ -22,7 +29,7 @@
             color: var(--text-color);
             display: flex;
             justify-content: center;
-            align-items: center;
+            align-items: flex-start;
             min-height: 100vh;
             margin: 0;
             padding: 20px;
@@ -30,11 +37,12 @@
 
         .container {
             background: var(--card-bg);
+            border: 1px solid var(--border-color);
             border-radius: 16px;
             padding: 24px;
             width: 100%;
-            max-width: 520px;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+            max-width: 580px;
+            box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.55);
             display: flex;
             flex-direction: column;
             gap: 16px;
@@ -44,6 +52,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
         }
 
         .header-logo-group {
@@ -60,9 +70,10 @@
             font-size: 0.75rem;
             padding: 3px 7px;
             border-radius: 6px;
+            letter-spacing: 0.04em;
         }
 
-        .header h1 { margin: 0; font-size: 1.35rem; }
+        .header h1 { margin: 0; font-size: 1.3rem; }
         .header h1 a { color: var(--accent); text-decoration: none; }
 
         .btn-home {
@@ -70,29 +81,143 @@
             border: 1px solid #475569;
             color: #fff;
             padding: 6px 12px;
-            border-radius: 6px;
+            border-radius: 8px;
             font-size: 0.85rem;
             text-decoration: none;
             font-weight: 600;
+            transition: background 0.15s ease;
+        }
+        .btn-home:hover { background: #475569; }
+
+        .subtitle {
+            margin: -6px 0 0 0;
+            font-size: 0.85rem;
+            color: var(--subtext);
+            line-height: 1.4;
         }
 
-        .subtitle { margin: -8px 0 0 0; font-size: 0.85rem; color: var(--subtext); }
+        .net-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .net-bar.online {
+            background: rgba(34, 197, 94, 0.1);
+            border: 1px solid rgba(34, 197, 94, 0.35);
+            color: #86efac;
+        }
+        .net-bar.offline {
+            background: rgba(245, 158, 11, 0.15);
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            color: #fde68a;
+        }
 
         details.instruction-box {
-            background: #0f172a;
-            border: 1px solid #334155;
-            border-radius: 8px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
             padding: 10px 14px;
-            font-size: 0.875rem;
+            font-size: 0.85rem;
         }
 
-        summary { cursor: pointer; font-weight: 600; color: var(--accent); outline: none; }
-        .instruction-content { margin-top: 10px; color: #cbd5e1; line-height: 1.4; }
-        .instruction-content ol { margin: 6px 0 0 18px; padding: 0; }
+        summary {
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--accent);
+            outline: none;
+        }
+        .instruction-content {
+            margin-top: 10px;
+            color: #cbd5e1;
+            line-height: 1.45;
+        }
+        .instruction-content ol {
+            margin: 6px 0 0 18px;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
 
-        .input-group { display: flex; flex-direction: column; gap: 6px; }
-        label { font-size: 0.85rem; font-weight: 600; color: #cbd5e1; }
-        input[type="text"], select { background: #334155; border: 1px solid #475569; color: #fff; padding: 12px; border-radius: 8px; font-size: 0.95rem; outline: none; }
+        .pending-queue-box {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            border-radius: 12px;
+            padding: 14px;
+        }
+        .pending-queue-title {
+            margin: 0;
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #fde68a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .pending-item {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 0.8rem;
+        }
+        .pending-item-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .pending-hash {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.7rem;
+            color: #4ade80;
+            word-break: break-all;
+            background: #020617;
+            padding: 5px 8px;
+            border-radius: 6px;
+            border: 1px solid #1e293b;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+        input[type="text"], select {
+            background: #334155;
+            border: 1px solid #475569;
+            color: #fff;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            outline: none;
+            width: 100%;
+        }
+        input[type="text"]:focus, select:focus {
+            border-color: var(--accent);
+        }
+        input[type="text"]:disabled, select:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
 
         .checkbox-row {
             display: flex;
@@ -112,56 +237,226 @@
             margin: 0;
         }
 
-        .mode-hint { font-size: 0.75rem; color: var(--subtext); }
+        .mode-hint {
+            font-size: 0.75rem;
+            color: var(--subtext);
+            line-height: 1.35;
+        }
 
-        .video-wrapper { position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 12px; overflow: hidden; }
-        video, canvas { width: 100%; height: 100%; object-fit: cover; }
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4/3;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+        video, canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
         canvas { display: none; }
 
         .rec-overlay {
-            position: absolute; top: 12px; left: 12px; background: rgba(0, 0, 0, 0.75); color: #fff;
-            padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 700;
-            display: none; align-items: center; gap: 8px; z-index: 10;
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            background: rgba(0, 0, 0, 0.78);
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            z-index: 10;
+        }
+        .tech-overlay {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            color: #cbd5e1;
+            padding: 4px 9px;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            z-index: 10;
         }
 
-        .rec-dot { width: 10px; height: 10px; background-color: var(--danger); border-radius: 50%; animation: blink 1s infinite; }
-        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.2; } 100% { opacity: 1; } }
+        .rec-dot {
+            width: 10px;
+            height: 10px;
+            background-color: var(--danger);
+            border-radius: 50%;
+            animation: blink 1s infinite;
+        }
+        @keyframes blink {
+            0% { opacity: 1; }
+            50% { opacity: 0.2; }
+            100% { opacity: 1; }
+        }
 
-        .controls { display: flex; gap: 10px; }
-        button { flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
-        .btn-start { background: var(--accent); color: #000; }
-        .btn-stop { background: var(--danger); color: #fff; }
-        .btn-upload { background: var(--ppi-green); color: #fff; }
-        .btn-upload:disabled, .btn-start:disabled { opacity: 0.5; cursor: not-allowed; }
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        button, .btn-link {
+            padding: 12px 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.94rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.15s ease, transform 0.05s ease, background 0.15s ease;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .btn-full { width: 100%; }
+        .btn-start { background: var(--accent); color: #0f172a; flex: 1; }
+        .btn-stop { background: var(--danger); color: #fff; flex: 1; }
+        .btn-locked { background: #334155; color: #94a3b8; border: 1px solid #475569; flex: 1; }
+        .btn-upload { background: var(--ppi-green); color: #052e16; flex: 1; }
+        .btn-warning { background: var(--warning); color: #0f172a; }
         .btn-secondary { background: #334155; color: #fff; border: 1px solid #475569; }
-        .btn-client { background: #0284c7; color: #fff; }
-
-        .status { font-size: 0.875rem; text-align: center; padding: 10px; border-radius: 6px; display: none; }
-        .status.error { background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; display: block; }
-        .status.success { background: rgba(34, 197, 94, 0.2); border: 1px solid rgba(34, 197, 94, 0.4); color: #4ade80; display: block; }
-
-        .qr-section { text-align: center; display: none; flex-direction: column; align-items: center; gap: 12px; }
-        .qr-box { position: relative; background: #fff; padding: 10px; border-radius: 12px; display: inline-block; }
-        .qr-box img { width: 180px; height: 180px; display: block; }
-
-        .qr-ppi-center {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            background: #0f172a; color: var(--ppi-green); border: 2px solid var(--ppi-green);
-            font-weight: 900; font-size: 0.7rem; padding: 2px 5px; border-radius: 4px;
+        .btn-secondary:hover { background: #475569; }
+        .btn-copy-accent {
+            background: rgba(56, 189, 248, 0.15);
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            color: #7dd3fc;
+        }
+        .btn-copy-accent:hover { background: rgba(56, 189, 248, 0.25); }
+        .btn-sm {
+            padding: 7px 12px;
+            font-size: 0.8rem;
         }
 
-        .pin-card {
-            background: #0f172a; border: 1px solid var(--ppi-green); padding: 12px;
-            border-radius: 8px; width: 100%; box-sizing: border-box; text-align: center;
+        .status {
+            font-size: 0.85rem;
+            text-align: left;
+            padding: 11px 13px;
+            border-radius: 8px;
+            display: none;
+            line-height: 1.45;
+        }
+        .status.error {
+            background: rgba(239, 68, 68, 0.16);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #fecaca;
+            display: block;
+        }
+        .status.warning {
+            background: rgba(245, 158, 11, 0.16);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            color: #fde68a;
+            display: block;
+        }
+        .status.success {
+            background: rgba(34, 197, 94, 0.16);
+            border: 1px solid rgba(34, 197, 94, 0.45);
+            color: #86efac;
+            display: block;
+        }
+        .status a {
+            color: #fff;
+            font-weight: 700;
+            text-decoration: underline;
         }
 
-        .pin-code { font-size: 1.5rem; font-weight: 900; letter-spacing: 2px; color: var(--ppi-green); margin: 4px 0; }
-        .export-group { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+        .local-seal-card {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--panel-bg);
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-radius: 12px;
+            padding: 14px;
+        }
+        .local-seal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: var(--accent);
+        }
+        .meta-line {
+            font-size: 0.78rem;
+            color: var(--subtext);
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .meta-line strong { color: #f8fafc; }
+
+        .certificate-section {
+            display: none;
+            flex-direction: column;
+            gap: 14px;
+            background: var(--panel-bg);
+            border: 1px solid var(--ppi-green);
+            border-radius: 12px;
+            padding: 18px;
+        }
+        .cert-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(34, 197, 94, 0.15);
+            border: 1px solid rgba(34, 197, 94, 0.45);
+            color: #4ade80;
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            width: fit-content;
+        }
+        .cert-box {
+            background: #020617;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.78rem;
+            word-break: break-all;
+            line-height: 1.45;
+        }
+        .cert-link-text { color: #7dd3fc; }
+        .cert-hash-text { color: #4ade80; font-size: 0.73rem; }
+        .cert-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .single-take-notice {
+            background: rgba(56, 189, 248, 0.08);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            border-radius: 8px;
+            padding: 9px 12px;
+            font-size: 0.76rem;
+            color: #cbd5e1;
+            line-height: 1.4;
+        }
     </style>
 </head>
 <body>
 
-<div class="container">
+<div class="container" translate="no">
     <div class="header-top">
         <div class="header-logo-group">
             <span class="ppi-badge">PPI</span>
@@ -169,39 +464,56 @@
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
             <a href="/app" class="btn-home">Dashboard</a>
-            <span style="font-size:0.75rem; color:var(--subtext); font-weight:700; border:1px solid #334155; padding:4px 8px; border-radius:6px;">DE</span>
+            <span style="font-size:0.75rem; color:var(--subtext); font-weight:700; border:1px solid #334155; padding:5px 8px; border-radius:6px;">DE</span>
         </div>
     </div>
-    <p class="subtitle">Visuelle Verpackungssicherung & kryptografischer Qualitätsnachweis</p>
+    <p class="subtitle">Revisionssichere Verpackungsaufnahme für Verkäufer · 180 Tage Aufbewahrungsfrist (DSGVO / PayPal-Käuferschutz)</p>
+
+    <div id="netBar" class="net-bar online">
+        <span id="netBarText">🟢 Online — Direkte Versiegelung aktiv</span>
+        <span id="indexedDbBadge">IndexedDB-Puffer bereit</span>
+    </div>
+
+    <!-- Wiederherstellung ausstehender Uploads aus IndexedDB -->
+    <div id="pendingQueueSection" class="pending-queue-box">
+        <div class="pending-queue-title">
+            <span>📦 Ausstehende Aufnahmen im lokalen Speicher (IndexedDB)</span>
+            <button type="button" id="retryAllBtn" class="btn-warning btn-sm" onclick="syncAllPendingUploads(true)">🔄 Jetzt hochladen</button>
+        </div>
+        <div style="font-size:0.77rem; color:#e2e8f0; line-height:1.4;">
+            Diese abgeschlossenen Aufnahmen wurden bereits lokal inkl. SHA-256-Prüfwert gesichert und werden automatisch übertragen, sobald eine stabile Verbindung besteht.
+        </div>
+        <div id="pendingQueueList" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
 
     <details class="instruction-box">
-        <summary>ℹ️ Kurzanleitung</summary>
+        <summary>ℹ️ Kurzanleitung (Ein-Take-Verfahren)</summary>
         <div class="instruction-content">
             <ol>
                 <li>Geben Sie die eindeutige <b>Sendungsnummer</b> (DHL, Hermes, DPD, GLS, UPS) oder eine <b>Auftragsnummer</b> ein.</li>
-                <li>Wählen Sie den <b>Aufnahmemodus</b> (Time-Lapse oder Standard 1x).</li>
-                <li>Klicken Sie auf <b>„Aufnahme starten“</b> und verpacken Sie die Ware vollständig sichtbar vor der Kamera.</li>
-                <li>Klicken Sie auf <b>„Hochladen & Versiegeln“</b>, um den SHA-256 Nachweis, QR-Code und Käufer-PIN zu erstellen.</li>
+                <li>Wählen Sie den <b>Aufnahmemodus</b> (Aufzeichnung erfolgt stets <b>ohne Ton</b> gemäß DSGVO mit optimierten 750 kbit/s).</li>
+                <li>Klicken Sie auf <b>„Aufnahme starten“</b> und filmen Sie Artikel, Verpackung und Versandetikett ohne Unterbrechung.</li>
+                <li>Beim Klick auf <b>„Aufnahme stoppen“</b> werden Video und <b>SHA-256-Prüfwert</b> sofort lokal in <b>IndexedDB</b> gesichert und automatisch hochgeladen. Eine Neuaufnahme oder Überschreibung ist technisch gesperrt.</li>
             </ol>
         </div>
     </details>
 
     <div class="input-group">
         <label id="trackingLabel" for="trackingId">Sendungsnummer (DHL, Hermes, DPD, GLS, UPS):</label>
-        <input type="text" id="trackingId" placeholder="z. B. 00340434161094042557" required>
+        <input type="text" id="trackingId" placeholder="z. B. 00340434161094042557" autocomplete="off" required>
         <label class="checkbox-row" for="isOrderId">
             <input type="checkbox" id="isOrderId">
-            <span>Auftragsnummer / Privatverkauf (ohne Versanddienstleister-Format)</span>
+            <span>Auftragsnummer / Bestell-ID (ohne Versanddienstleister-Format)</span>
         </label>
     </div>
 
     <div class="input-group">
         <label for="modeSelect">Aufnahmemodus:</label>
         <select id="modeSelect">
-            <option value="timelapse">⚡ Time-Lapse (Schnell, ideal für Verpackung)</option>
-            <option value="standard">📹 Standard Video 1x (Für hohe Details)</option>
+            <option value="timelapse">⚡ Time-Lapse (Kompakt, ideal für Verpackungsprozesse)</option>
+            <option value="standard">📹 Standard Video 1x (Echtzeit für maximale Details)</option>
         </select>
-        <div id="modeHint" class="mode-hint">Time-Lapse: Erfasst alle 0,5 Sek. ein Bild (15x Beschleunigung, minimale Dateigröße).</div>
+        <div id="modeHint" class="mode-hint">Time-Lapse: Erfasst alle 0,5 Sek. ein Bild (optimierte Dateigröße für 180 Tage Archivierung, 750 kbit/s, ohne Ton).</div>
     </div>
 
     <div class="video-wrapper">
@@ -209,53 +521,87 @@
             <div class="rec-dot"></div>
             <span id="recText">REC 00:00</span>
         </div>
+        <div class="tech-overlay">🔇 Ohne Ton (DSGVO) · 750 kbit/s</div>
         <video id="preview" autoplay muted playsinline></video>
         <canvas id="recordCanvas"></canvas>
     </div>
 
-    <div class="controls">
-        <button id="recordBtn" class="btn-start">🔴 Aufnahme starten</button>
-        <button id="uploadBtn" class="btn-upload" disabled>🔒 Hochladen & Versiegeln</button>
+    <div class="single-take-notice">
+        🔒 <b>Manipulationsschutz (Ein-Take-Prinzip):</b> Pro Sendungs- oder Auftragsnummer ist exakt <b>eine</b> Aufnahme zulässig. Nach dem Stoppen ist die erneute Aufnahme gesperrt; das Video wird direkt lokal versiegelt und übertragen.
     </div>
 
-    <div id="statusMsg" class="status"></div>
+    <div class="controls">
+        <button type="button" id="recordBtn" class="btn-start">🔴 Aufnahme starten</button>
+    </div>
 
-    <div id="qrSection" class="qr-section">
-        <h3 style="margin:0;">Bestätigungs-QR-Code & Käufer-PIN:</h3>
-        
-        <div class="qr-box">
-            <img id="qrImage" src="" alt="QR Code">
-            <div class="qr-ppi-center">PPI</div>
+    <div id="statusMsg" class="status" role="status"></div>
+
+    <!-- Lokale Versiegelung (sofort nach Stopp, vor/während Upload) -->
+    <div id="localSealCard" class="local-seal-card">
+        <div class="local-seal-header">
+            <span>💾 Lokal in IndexedDB versiegelt</span>
+            <span id="localSealSize" style="font-size:0.75rem; color:#94a3b8;">–</span>
+        </div>
+        <div class="meta-line">
+            <span>Sendung / Auftrag:</span>
+            <strong id="localSealTracking" style="font-family:monospace;">–</strong>
+        </div>
+        <div style="font-size:0.73rem; color:var(--subtext);">Lokaler SHA-256-Prüfwert (Client):</div>
+        <div id="localSealHash" class="pending-hash">Berechnung läuft...</div>
+        <button type="button" id="retryCurrentBtn" class="btn-warning btn-full" style="display:none;" onclick="retryCurrentUpload()">
+            🔄 Upload jetzt erneut starten
+        </button>
+    </div>
+
+    <!-- Erfolgreich versiegeltes Verkäufer-Zertifikat -->
+    <div id="certificateSection" class="certificate-section">
+        <div class="cert-badge">✅ Kryptografisch versiegelt &amp; im Server-Register gespeichert</div>
+        <div>
+            <h3 style="margin:0; font-size:1.05rem; color:#fff;">Digitales Verpackungszertifikat erstellt</h3>
+            <p style="margin:4px 0 0 0; font-size:0.8rem; color:var(--subtext);">
+                Ihr Verkäufernachweis für <strong id="certTrackingId" style="color:#fff; font-family:monospace;">–</strong> ist sofort abrufbar (180 Tage Video-Aufbewahrung).
+            </p>
         </div>
 
-        <div class="pin-card">
-            <div style="font-size:0.8rem; color:var(--subtext);">Sicherheits-PIN für Käufer (Unboxing):</div>
-            <div id="generatedPin" class="pin-code">--------</div>
-            <div style="font-size:0.75rem; color:var(--subtext);">Diesen PIN sicher an den Käufer übermitteln!</div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <div style="font-size:0.75rem; font-weight:600; color:#cbd5e1;">Direkter Link zum Zertifikat (/report/...):</div>
+            <div id="certUrlDisplay" class="cert-box cert-link-text">–</div>
         </div>
 
-        <div class="export-group">
-            <button id="downloadQrBtn" class="btn-secondary">🏷️ QR-Etikett herunterladen (Druck auf Verpackung)</button>
-            <button id="downloadCardBtn" class="btn-client">✉️ Kundenkarte herunterladen (Bild für eBay / WhatsApp)</button>
-            <a id="openReportLink" href="#" target="_blank" class="btn-home" style="text-align:center; padding:12px;">📋 Prüfbericht & Video ansehen →</a>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <div style="font-size:0.75rem; font-weight:600; color:#cbd5e1;">Verifizierter SHA-256-Prüfwert:</div>
+            <div id="certHashDisplay" class="cert-box cert-hash-text">–</div>
         </div>
 
-        <button onclick="resetForm()" class="btn-start" style="width:100%; margin-top:6px;">+ Nächstes Paket aufnehmen</button>
+        <div class="cert-actions">
+            <button type="button" id="copyCertLinkBtn" class="btn-copy-accent btn-full" onclick="copyCertLink()">
+                🔗 Zertifikatslink kopieren
+            </button>
+            <button type="button" id="copyCertHashBtn" class="btn-secondary btn-full" onclick="copyCertHash()">
+                🔐 SHA-256-Prüfwert kopieren
+            </button>
+            <a id="openReportLink" href="#" target="_blank" rel="noopener" class="btn-link btn-upload btn-full">
+                📜 Digitales Verpackungszertifikat öffnen →
+            </a>
+        </div>
+
+        <button type="button" onclick="resetForNextShipment()" class="btn-start btn-full" style="margin-top:4px;">
+            + Nächste Sendung dokumentieren
+        </button>
     </div>
 </div>
 
 <script>
+    const TARGET_VIDEO_BITRATE = 750000; // 750 kbit/s für optimale 180-Tage-Speicherung bei klaren Etiketten
+    const DB_NAME = "PackProofSellerBufferDB";
+    const DB_VERSION = 1;
+    const STORE_NAME = "pending_inspections";
+
     const preview = document.getElementById('preview');
     const recordCanvas = document.getElementById('recordCanvas');
     const ctx = recordCanvas.getContext('2d');
     const recordBtn = document.getElementById('recordBtn');
-    const uploadBtn = document.getElementById('uploadBtn');
     const statusMsg = document.getElementById('statusMsg');
-    const qrSection = document.getElementById('qrSection');
-    const qrImage = document.getElementById('qrImage');
-    const generatedPin = document.getElementById('generatedPin');
-    const downloadQrBtn = document.getElementById('downloadQrBtn');
-    const downloadCardBtn = document.getElementById('downloadCardBtn');
     const trackingInput = document.getElementById('trackingId');
     const trackingLabel = document.getElementById('trackingLabel');
     const isOrderIdCheckbox = document.getElementById('isOrderId');
@@ -263,16 +609,258 @@
     const modeHint = document.getElementById('modeHint');
     const recOverlay = document.getElementById('recOverlay');
     const recText = document.getElementById('recText');
+    const netBar = document.getElementById('netBar');
+    const netBarText = document.getElementById('netBarText');
+    const indexedDbBadge = document.getElementById('indexedDbBadge');
+    const pendingQueueSection = document.getElementById('pendingQueueSection');
+    const pendingQueueList = document.getElementById('pendingQueueList');
+    const retryAllBtn = document.getElementById('retryAllBtn');
+    const localSealCard = document.getElementById('localSealCard');
+    const localSealTracking = document.getElementById('localSealTracking');
+    const localSealSize = document.getElementById('localSealSize');
+    const localSealHash = document.getElementById('localSealHash');
+    const retryCurrentBtn = document.getElementById('retryCurrentBtn');
+    const certificateSection = document.getElementById('certificateSection');
+    const certTrackingIdEl = document.getElementById('certTrackingId');
+    const certUrlDisplay = document.getElementById('certUrlDisplay');
+    const certHashDisplay = document.getElementById('certHashDisplay');
+    const openReportLink = document.getElementById('openReportLink');
+    const copyCertLinkBtn = document.getElementById('copyCertLinkBtn');
+    const copyCertHashBtn = document.getElementById('copyCertHashBtn');
 
     let stream = null;
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
+    let isTakeLocked = false;
+    let isSyncingQueue = false;
     let lapseInterval = null;
     let timerInterval = null;
     let secondsRecorded = 0;
-    let currentPin = "";
-    let lastTrackingId = "";
+    let activeTrackingId = "";
+    let activeIsOrderId = false;
+    let activeMimeType = "video/webm";
+    let lastCertificateUrl = "";
+    let lastCertificateHash = "";
+
+    // ==========================================
+    // 1. IndexedDB-Speicher (Blob + Client-SHA-256)
+    // ==========================================
+    function openBufferDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    db.createObjectStore(STORE_NAME, { keyPath: "tracking_id" });
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async function savePendingRecord(record) {
+        const db = await openBufferDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, "readwrite");
+            tx.objectStore(STORE_NAME).put(record);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+    }
+
+    async function getPendingRecord(trackingId) {
+        const db = await openBufferDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, "readonly");
+            const req = tx.objectStore(STORE_NAME).get(trackingId);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async function getAllPendingRecords() {
+        const db = await openBufferDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, "readonly");
+            const req = tx.objectStore(STORE_NAME).getAll();
+            req.onsuccess = () => {
+                const list = (req.result || []).sort((a, b) =>
+                    (a.recorded_at || "").localeCompare(b.recorded_at || "")
+                );
+                resolve(list);
+            };
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async function deletePendingRecord(trackingId) {
+        const db = await openBufferDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, "readwrite");
+            tx.objectStore(STORE_NAME).delete(trackingId);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+    }
+
+    // ==========================================
+    // 2. Client-seitige SHA-256 Berechnung
+    // ==========================================
+    function sha256FallbackBytes(bytes) {
+        const K = [
+            0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+            0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+            0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+            0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+            0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+            0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+            0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+            0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+        ];
+        const H = [
+            0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+            0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19
+        ];
+        const len = bytes.length;
+        const bitLenHi = Math.floor((len * 8) / 0x100000000);
+        const bitLenLo = (len * 8) >>> 0;
+        const paddedLen = ((len + 9 + 63) & ~63);
+        const padded = new Uint8Array(paddedLen);
+        padded.set(bytes);
+        padded[len] = 0x80;
+        const dv = new DataView(padded.buffer);
+        dv.setUint32(paddedLen - 8, bitLenHi, false);
+        dv.setUint32(paddedLen - 4, bitLenLo, false);
+
+        const w = new Uint32Array(64);
+        const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+        for (let offset = 0; offset < paddedLen; offset += 64) {
+            for (let i = 0; i < 16; i++) w[i] = dv.getUint32(offset + i * 4, false);
+            for (let i = 16; i < 64; i++) {
+                const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+                const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+                w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+            }
+            let [a, b, c, d, e, f, g, h] = H;
+            for (let i = 0; i < 64; i++) {
+                const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+                const ch = (e & f) ^ (~e & g);
+                const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+                const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+                const maj = (a & b) ^ (a & c) ^ (b & c);
+                const temp2 = (S0 + maj) >>> 0;
+                h = g; g = f; f = e; e = (d + temp1) >>> 0;
+                d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+            }
+            H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0;
+            H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+            H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0;
+            H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+        }
+        return H.map(v => v.toString(16).padStart(8, '0')).join('');
+    }
+
+    async function computeSha256Hex(blob) {
+        const buffer = await blob.arrayBuffer();
+        if (window.crypto && window.crypto.subtle) {
+            const hashBuffer = await window.crypto.subtle.digest('SHA-256', buffer);
+            return Array.from(new Uint8Array(hashBuffer))
+                .map(b => b.toString(16).padStart(2, '0'))
+                .join('');
+        }
+        return sha256FallbackBytes(new Uint8Array(buffer));
+    }
+
+    function formatSizeMB(bytes) {
+        if (!bytes) return "0,00 MB";
+        return (bytes / (1024 * 1024)).toFixed(2).replace('.', ',') + " MB";
+    }
+
+    function normalizeReferenceId(raw, isOrderId) {
+        const trimmed = (raw || "").trim().toUpperCase();
+        if (isOrderId) return trimmed;
+        return trimmed.replace(/[\s\-]+/g, "");
+    }
+
+    // ==========================================
+    // 3. Netzwerk-Status & UI-Helfer
+    // ==========================================
+    function updateNetworkBanner() {
+        if (navigator.onLine) {
+            netBar.className = "net-bar online";
+            netBarText.textContent = "🟢 Online — Direkte Versiegelung aktiv";
+        } else {
+            netBar.className = "net-bar offline";
+            netBarText.textContent = "⚠️ Offline — Aufnahmen werden lokal in IndexedDB zwischengespeichert";
+        }
+    }
+
+    function showStatus(msg, level = "success", isHtml = false) {
+        if (isHtml) {
+            statusMsg.innerHTML = msg;
+        } else {
+            statusMsg.textContent = msg;
+        }
+        statusMsg.className = "status " + level;
+    }
+
+    function hideStatus() {
+        statusMsg.style.display = "none";
+        statusMsg.className = "status";
+    }
+
+    async function refreshPendingQueueUI() {
+        try {
+            const items = await getAllPendingRecords();
+            indexedDbBadge.textContent = items.length > 0
+                ? `${items.length} lokal gepuffert`
+                : "IndexedDB-Puffer bereit";
+
+            if (!items.length) {
+                pendingQueueSection.style.display = "none";
+                pendingQueueList.innerHTML = "";
+                return items;
+            }
+
+            pendingQueueSection.style.display = "flex";
+            pendingQueueList.innerHTML = "";
+
+            for (const item of items) {
+                const row = document.createElement("div");
+                row.className = "pending-item";
+
+                const top = document.createElement("div");
+                top.className = "pending-item-top";
+
+                const title = document.createElement("strong");
+                title.style.fontFamily = "monospace";
+                title.textContent = `#${item.tracking_id} (${formatSizeMB(item.size_bytes)})`;
+
+                const statusSpan = document.createElement("span");
+                statusSpan.style.color = "#fde68a";
+                statusSpan.style.fontWeight = "600";
+                statusSpan.textContent = navigator.onLine ? "⏳ Bereit zum Upload" : "⚠️ Wartet auf Netz";
+
+                top.appendChild(title);
+                top.appendChild(statusSpan);
+
+                const hashEl = document.createElement("div");
+                hashEl.className = "pending-hash";
+                hashEl.textContent = `SHA-256: ${item.client_sha256}`;
+
+                row.appendChild(top);
+                row.appendChild(hashEl);
+                pendingQueueList.appendChild(row);
+            }
+            return items;
+        } catch (err) {
+            indexedDbBadge.textContent = "IndexedDB nicht verfügbar";
+            return [];
+        }
+    }
 
     isOrderIdCheckbox.addEventListener('change', () => {
         if (isOrderIdCheckbox.checked) {
@@ -286,80 +874,206 @@
 
     modeSelect.addEventListener('change', () => {
         modeHint.textContent = modeSelect.value === 'timelapse'
-            ? "Time-Lapse: Erfasst alle 0,5 Sek. ein Bild (15x Beschleunigung, minimale Dateigröße)."
-            : "Standard 1x: Normale Videoaufnahme in Echtzeit für maximale Detailgenauigkeit.";
+            ? "Time-Lapse: Erfasst alle 0,5 Sek. ein Bild (optimierte Dateigröße für 180 Tage Archivierung, 750 kbit/s, ohne Ton)."
+            : "Standard 1x: Normale Videoaufnahme in Echtzeit mit 750 kbit/s (ohne Ton) für maximale Detailgenauigkeit.";
     });
 
+    // ==========================================
+    // 4. Kamera-Initialisierung (zwingend audio: false)
+    // ==========================================
     async function initCamera() {
         try {
-            stream = await navigator.mediaDevices.getUserMedia({ 
-                video: { facingMode: { ideal: "environment" } }, 
-                audio: false 
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: "environment" },
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                },
+                audio: false
             });
             preview.srcObject = stream;
         } catch (err) {
             try {
-                stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: true,
+                    audio: false
+                });
                 preview.srcObject = stream;
             } catch (fallbackErr) {
-                showStatus("Kamera-Zugriff fehlgeschlagen: " + fallbackErr.message, true);
+                showStatus("Kamera-Zugriff fehlgeschlagen: " + fallbackErr.message, "error");
             }
         }
     }
 
-    function generate8DigitPin() {
-        return Math.floor(10000000 + Math.random() * 90000000).toString();
+    function createRecorderOptions() {
+        const candidates = [
+            "video/webm;codecs=vp9",
+            "video/webm;codecs=vp8",
+            "video/webm"
+        ];
+        const options = { videoBitsPerSecond: TARGET_VIDEO_BITRATE };
+        if (typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function") {
+            for (const mime of candidates) {
+                if (MediaRecorder.isTypeSupported(mime)) {
+                    options.mimeType = mime;
+                    break;
+                }
+            }
+        }
+        return options;
     }
 
-    initCamera();
+    // ==========================================
+    // 5. Aufnahme starten / stoppen (Ein-Take-Sperre)
+    // ==========================================
+    recordBtn.addEventListener('click', async () => {
+        if (isTakeLocked) return;
 
-    recordBtn.addEventListener('click', () => {
         if (!isRecording) {
-            if (!trackingInput.value.trim()) {
-                showStatus("Bitte geben Sie zuerst eine Sendungs- oder Auftragsnummer ein!", true);
-                trackingInput.focus();
-                return;
-            }
-            startRecording();
+            await attemptStartRecording();
         } else {
-            stopRecording();
+            stopAndSealLocally();
         }
     });
 
-    function startRecording() {
-        if (!stream) {
-            showStatus("Keine Kamera verfügbar.", true);
+    async function attemptStartRecording() {
+        const rawInput = trackingInput.value.trim();
+        if (!rawInput) {
+            showStatus("Bitte geben Sie zuerst eine Sendungs- oder Auftragsnummer ein.", "error");
+            trackingInput.focus();
             return;
         }
+        if (!stream) {
+            showStatus("Keine Kamera verfügbar. Bitte prüfen Sie die Kamera-Berechtigung im Browser.", "error");
+            return;
+        }
+
+        const isOrder = isOrderIdCheckbox.checked;
+        const normalizedId = normalizeReferenceId(rawInput, isOrder);
+
+        // Prüfen, ob bereits ein lokaler ungesendeter Take für diese Nummer in IndexedDB existiert
+        try {
+            const localExisting = await getPendingRecord(normalizedId);
+            if (localExisting) {
+                showStatus(
+                    `Für #${normalizedId} existiert bereits eine abgeschlossene Aufnahme im lokalen Speicher (IndexedDB). Eine Neuaufnahme oder Überschreibung ist gesperrt.`,
+                    "error"
+                );
+                await refreshPendingQueueUI();
+                return;
+            }
+        } catch (e) {
+            // IndexedDB-Lesefehler nicht blockierend behandeln
+        }
+
+        // Wenn online: Format + Existenz vorab am Server prüfen (Ein-Take-Garantie)
+        if (navigator.onLine) {
+            recordBtn.disabled = true;
+            recordBtn.textContent = "⏳ Prüfe Sendungsnummer...";
+            try {
+                const params = new URLSearchParams({
+                    tracking_id: rawInput,
+                    is_order_id: isOrder ? "true" : "false"
+                });
+                const checkRes = await fetch(`/api/check-tracking?${params.toString()}`);
+                const checkData = await checkRes.json().catch(() => ({}));
+
+                if (checkRes.status === 401) {
+                    showStatus(
+                        'Sitzung abgelaufen. Bitte melden Sie sich erneut an: <a href="/login">Zur Anmeldung</a>',
+                        "error",
+                        true
+                    );
+                    recordBtn.disabled = false;
+                    recordBtn.textContent = "🔴 Aufnahme starten";
+                    return;
+                }
+                if (!checkRes.ok) {
+                    showStatus(checkData.detail || "Ungültige Sendungs- oder Auftragsnummer.", "error");
+                    recordBtn.disabled = false;
+                    recordBtn.textContent = "🔴 Aufnahme starten";
+                    return;
+                }
+                if (checkData.exists) {
+                    const safeUrl = checkData.report_url || `/report/${encodeURIComponent(checkData.tracking_id)}`;
+                    showStatus(
+                        `Für <b>#${checkData.tracking_id}</b> existiert bereits ein versiegelter Verpackungsnachweis. Eine Überschreibung ist ausgeschlossen. <a href="${safeUrl}" target="_blank" rel="noopener">Bestehendes Zertifikat öffnen →</a>`,
+                        "error",
+                        true
+                    );
+                    recordBtn.disabled = false;
+                    recordBtn.textContent = "🔴 Aufnahme starten";
+                    return;
+                }
+
+                activeTrackingId = checkData.tracking_id || normalizedId;
+            } catch (netErr) {
+                // Netzwerk kurzfristig weg -> Offline-Aufnahme in IndexedDB zulassen
+                activeTrackingId = normalizedId;
+            }
+            recordBtn.disabled = false;
+        } else {
+            activeTrackingId = normalizedId;
+        }
+
+        activeIsOrderId = isOrder;
+        startMediaRecorder();
+    }
+
+    function startMediaRecorder() {
         recordedChunks = [];
         secondsRecorded = 0;
 
-        if (modeSelect.value === 'timelapse') {
-            const settings = stream.getVideoTracks()[0].getSettings();
-            recordCanvas.width = settings.width || 640;
-            recordCanvas.height = settings.height || 480;
-            ctx.drawImage(preview, 0, 0, recordCanvas.width, recordCanvas.height);
-            lapseInterval = setInterval(() => ctx.drawImage(preview, 0, 0, recordCanvas.width, recordCanvas.height), 500);
-            mediaRecorder = new MediaRecorder(recordCanvas.captureStream(30), { mimeType: 'video/webm' });
-        } else {
-            mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+        const recorderOptions = createRecorderOptions();
+        activeMimeType = recorderOptions.mimeType || "video/webm";
+
+        try {
+            if (modeSelect.value === 'timelapse') {
+                const videoTrack = stream.getVideoTracks()[0];
+                const settings = videoTrack ? videoTrack.getSettings() : {};
+                recordCanvas.width = settings.width || 1280;
+                recordCanvas.height = settings.height || 720;
+                ctx.drawImage(preview, 0, 0, recordCanvas.width, recordCanvas.height);
+                lapseInterval = setInterval(() => {
+                    ctx.drawImage(preview, 0, 0, recordCanvas.width, recordCanvas.height);
+                }, 500);
+                mediaRecorder = new MediaRecorder(recordCanvas.captureStream(30), recorderOptions);
+            } else {
+                mediaRecorder = new MediaRecorder(stream, recorderOptions);
+            }
+        } catch (err) {
+            // Fallback falls Browser spezifischen Codec ablehnt, Bitrate beibehalten
+            const fallbackStream = modeSelect.value === 'timelapse' ? recordCanvas.captureStream(30) : stream;
+            mediaRecorder = new MediaRecorder(fallbackStream, { videoBitsPerSecond: TARGET_VIDEO_BITRATE });
+            activeMimeType = mediaRecorder.mimeType || "video/webm";
         }
 
-        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
-        mediaRecorder.start();
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) {
+                recordedChunks.push(e.data);
+            }
+        };
+
+        mediaRecorder.onstop = handleRecordingStopped;
+        mediaRecorder.start(1000);
         isRecording = true;
 
         trackingInput.disabled = true;
         isOrderIdCheckbox.disabled = true;
         modeSelect.disabled = true;
-        recOverlay.style.display = 'flex';
-        updateTimerDisplay();
-        timerInterval = setInterval(() => { secondsRecorded++; updateTimerDisplay(); }, 1000);
+        certificateSection.style.display = "none";
+        localSealCard.style.display = "none";
 
-        recordBtn.textContent = "⏹️ Aufnahme stoppen";
+        recOverlay.style.display = "flex";
+        updateTimerDisplay();
+        timerInterval = setInterval(() => {
+            secondsRecorded++;
+            updateTimerDisplay();
+        }, 1000);
+
+        recordBtn.textContent = "⏹️ Aufnahme stoppen & versiegeln";
         recordBtn.className = "btn-stop";
-        uploadBtn.disabled = true;
-        showStatus("Aufnahme läuft...", false);
+        showStatus("Aufnahme läuft (ohne Ton, 750 kbit/s)...", "success");
     }
 
     function updateTimerDisplay() {
@@ -368,188 +1082,285 @@
         recText.textContent = `REC ${mins}:${secs}`;
     }
 
-    function stopRecording() {
+    function stopAndSealLocally() {
+        if (!isRecording) return;
+        isRecording = false;
+        isTakeLocked = true; // Harte Sperre: keine Neuaufnahme nach Stopp!
+
         if (lapseInterval) { clearInterval(lapseInterval); lapseInterval = null; }
         if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-        recOverlay.style.display = 'none';
-        mediaRecorder.stop();
-        isRecording = false;
+        recOverlay.style.display = "none";
 
-        trackingInput.disabled = false;
-        isOrderIdCheckbox.disabled = false;
-        modeSelect.disabled = false;
-        recordBtn.textContent = "🔴 Neu aufnehmen";
-        recordBtn.className = "btn-start";
-        uploadBtn.disabled = false;
-        showStatus("Aufnahme bereit zum Hochladen & Versiegeln.", false);
+        // Neuaufnahme-Button dauerhaft sperren
+        recordBtn.disabled = true;
+        recordBtn.className = "btn-locked";
+        recordBtn.textContent = "🔒 Aufnahme fixiert (Neuaufnahme gesperrt)";
+
+        showStatus("Aufnahme beendet — berechne SHA-256-Prüfwert & sichere lokal in IndexedDB...", "warning");
+
+        if (mediaRecorder && mediaRecorder.state !== "inactive") {
+            mediaRecorder.stop();
+        }
     }
 
-    uploadBtn.addEventListener('click', async () => {
-        const cleanId = trackingInput.value.trim();
-        if (!cleanId) {
-            showStatus("Bitte geben Sie eine gültige Sendungsnummer ein!", true);
+    async function handleRecordingStopped() {
+        const finalBlob = new Blob(recordedChunks, { type: activeMimeType || "video/webm" });
+        recordedChunks = [];
+
+        if (!finalBlob.size) {
+            isTakeLocked = false;
+            trackingInput.disabled = false;
+            isOrderIdCheckbox.disabled = false;
+            modeSelect.disabled = false;
+            recordBtn.disabled = false;
+            recordBtn.className = "btn-start";
+            recordBtn.textContent = "🔴 Aufnahme starten";
+            showStatus("Aufnahme fehlgeschlagen: Es wurden keine Videodaten erfasst.", "error");
             return;
         }
 
-        lastTrackingId = cleanId;
-        currentPin = generate8DigitPin();
+        const clientSha256 = await computeSha256Hex(finalBlob);
 
-        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const pendingRecord = {
+            tracking_id: activeTrackingId,
+            is_order_id: activeIsOrderId,
+            blob: finalBlob,
+            mime_type: finalBlob.type || "video/webm",
+            size_bytes: finalBlob.size,
+            client_sha256: clientSha256,
+            recorded_at: new Date().toISOString()
+        };
+
+        // ZUERST sicher in IndexedDB speichern, bevor der Upload startet
+        try {
+            await savePendingRecord(pendingRecord);
+        } catch (dbErr) {
+            console.error("IndexedDB Speicherfehler:", dbErr);
+        }
+
+        localSealTracking.textContent = `#${pendingRecord.tracking_id}`;
+        localSealSize.textContent = formatSizeMB(pendingRecord.size_bytes);
+        localSealHash.textContent = pendingRecord.client_sha256;
+        localSealCard.style.display = "flex";
+        retryCurrentBtn.style.display = "none";
+
+        await refreshPendingQueueUI();
+        await uploadSingleRecord(pendingRecord, true);
+    }
+
+    // ==========================================
+    // 6. Upload & automatische Wiederaufnahme
+    // ==========================================
+    async function uploadSingleRecord(record, isCurrentTake = false) {
+        if (!navigator.onLine) {
+            if (isCurrentTake) {
+                retryCurrentBtn.style.display = "inline-flex";
+                showStatus(
+                    "⚠️ Keine Internetverbindung — Video und SHA-256-Prüfwert sind sicher lokal in IndexedDB gespeichert. Der Upload startet automatisch, sobald die Verbindung wiederhergestellt ist.",
+                    "warning"
+                );
+            }
+            return { ok: false, reason: "offline" };
+        }
+
+        if (isCurrentTake) {
+            retryCurrentBtn.style.display = "none";
+            showStatus("⏳ Video wird hochgeladen & kryptografisch auf dem Server versiegelt...", "warning");
+        }
+
         const formData = new FormData();
-        formData.append("file", blob, `${lastTrackingId}.webm`);
-        formData.append("tracking_id", lastTrackingId);
-        formData.append("secret_pin", currentPin);
-        formData.append("is_order_id", isOrderIdCheckbox.checked ? "true" : "false");
-
-        uploadBtn.disabled = true;
-        recordBtn.disabled = true;
-        showStatus("Video wird hochgeladen & SHA-256 Hash berechnet...", false);
+        formData.append("file", record.blob, `${record.tracking_id}.webm`);
+        formData.append("tracking_id", record.tracking_id);
+        formData.append("is_order_id", record.is_order_id ? "true" : "false");
+        formData.append("client_sha256", record.client_sha256);
 
         try {
             const res = await fetch("/api/upload", { method: "POST", body: formData });
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
 
-            if (!res.ok) {
-                throw new Error(data.detail || "Fehler beim Hochladen.");
+            if (res.status === 401) {
+                if (isCurrentTake) retryCurrentBtn.style.display = "inline-flex";
+                showStatus(
+                    'Ihre Sitzung ist abgelaufen. Das Video bleibt sicher in IndexedDB gespeichert — bitte <a href="/login">erneut anmelden</a> und diese Seite wieder öffnen.',
+                    "error",
+                    true
+                );
+                return { ok: false, reason: "unauthorized" };
             }
 
-            lastTrackingId = data.tracking_id;
-            qrImage.src = `/api/qr/${encodeURIComponent(lastTrackingId)}`;
-            generatedPin.textContent = currentPin;
-            document.getElementById('openReportLink').href = `/report/${encodeURIComponent(lastTrackingId)}`;
-            qrSection.style.display = 'flex';
-            showStatus("✅ Erfolgreich hochgeladen & kryptografisch versiegelt!", false);
+            if (res.status === 409) {
+                // Sendung existiert bereits mit anderem Video auf dem Server — lokalen Duplikat-Puffer entfernen
+                await deletePendingRecord(record.tracking_id);
+                await refreshPendingQueueUI();
+                showStatus(
+                    data.detail || "Für diese Sendung existiert bereits ein versiegeltes Zertifikat. Eine Überschreibung ist nicht zulässig.",
+                    "error"
+                );
+                return { ok: false, reason: "conflict" };
+            }
+
+            if (!res.ok) {
+                throw new Error(data.detail || `Serverfehler (${res.status})`);
+            }
+
+            // Erfolgreich versiegelt -> aus IndexedDB entfernen
+            await deletePendingRecord(record.tracking_id);
+            await refreshPendingQueueUI();
+
+            const certUrl = data.certificate_url || `${window.location.origin}${data.report_url || '/report/' + encodeURIComponent(data.tracking_id)}`;
+            const reportPath = data.report_url || `/report/${encodeURIComponent(data.tracking_id)}`;
+            showSealedCertificate(data.tracking_id, certUrl, reportPath, data.sha256 || record.client_sha256);
+
+            return { ok: true, data };
         } catch (err) {
-            showStatus(err.message || "Upload-Fehler", true);
-            uploadBtn.disabled = false;
-            recordBtn.disabled = false;
+            if (isCurrentTake) {
+                retryCurrentBtn.style.display = "inline-flex";
+            }
+            showStatus(
+                `⚠️ Upload unterbrochen (${err.message || "Netzwerkfehler"}). Video & SHA-256 bleiben sicher in IndexedDB gespeichert und werden bei Netzverbindung automatisch erneut übertragen.`,
+                "warning"
+            );
+            await refreshPendingQueueUI();
+            return { ok: false, reason: "network" };
         }
-    });
-
-    function drawPpiCenter(cx, x, y, size) {
-        cx.fillStyle = "#0f172a";
-        cx.fillRect(x - size/2, y - size/2, size, size);
-        cx.strokeStyle = "#22c55e";
-        cx.lineWidth = 2;
-        cx.strokeRect(x - size/2, y - size/2, size, size);
-
-        cx.fillStyle = "#22c55e";
-        cx.font = "bold 12px sans-serif";
-        cx.textAlign = "center";
-        cx.textBaseline = "middle";
-        cx.fillText("PPI", x, y);
     }
 
-    downloadQrBtn.addEventListener('click', () => {
-        if (!qrImage.src) return;
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = qrImage.src;
-        img.onload = () => {
-            const c = document.createElement('canvas');
-            c.width = 300;
-            c.height = 300;
-            const cx = c.getContext('2d');
-            cx.fillStyle = "#ffffff";
-            cx.fillRect(0, 0, 300, 300);
-            cx.drawImage(img, 10, 10, 280, 280);
-
-            drawPpiCenter(cx, 150, 150, 36);
-
-            const a = document.createElement('a');
-            a.href = c.toDataURL('image/png');
-            a.download = `PackProof_Label_${lastTrackingId}.png`;
-            a.click();
-        };
-    });
-
-    downloadCardBtn.addEventListener('click', () => {
-        if (!qrImage.src) return;
-
-        const c = document.createElement('canvas');
-        c.width = 600;
-        c.height = 750;
-        const cx = c.getContext('2d');
-
-        cx.fillStyle = "#0f172a";
-        cx.fillRect(0, 0, 600, 750);
-
-        cx.strokeStyle = "#38bdf8";
-        cx.lineWidth = 4;
-        cx.strokeRect(20, 20, 560, 710);
-
-        cx.fillStyle = "#38bdf8";
-        cx.font = "bold 30px sans-serif";
-        cx.textAlign = "center";
-        cx.textBaseline = "alphabetic";
-        cx.fillText("PackProof Inspection", 300, 70);
-
-        cx.fillStyle = "#94a3b8";
-        cx.font = "18px sans-serif";
-        cx.fillText("Visuelle Verpackungssicherung", 300, 100);
-
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = qrImage.src;
-        img.onload = () => {
-            cx.fillStyle = "#ffffff";
-            cx.beginPath();
-            cx.roundRect(175, 130, 250, 250, 16);
-            cx.fill();
-
-            cx.drawImage(img, 185, 140, 230, 230);
-            drawPpiCenter(cx, 300, 255, 42);
-
-            cx.fillStyle = "#cbd5e1";
-            cx.font = "16px monospace";
-            const linkText = `${window.location.origin}/verify?id=${lastTrackingId}`;
-            cx.fillText(linkText, 300, 420);
-
-            cx.fillStyle = "#1e293b";
-            cx.beginPath();
-            cx.roundRect(80, 460, 440, 150, 12);
-            cx.fill();
-            cx.strokeStyle = "#22c55e";
-            cx.lineWidth = 2;
-            cx.stroke();
-
-            cx.fillStyle = "#94a3b8";
-            cx.font = "18px sans-serif";
-            cx.fillText("Sicherheits-PIN für Unboxing:", 300, 500);
-
-            cx.fillStyle = "#22c55e";
-            cx.font = "bold 42px monospace";
-            cx.fillText(currentPin, 300, 560);
-
-            cx.fillStyle = "#64748b";
-            cx.font = "14px sans-serif";
-            cx.fillText("Scannen Sie den QR-Code oder öffnen Sie den Link.", 300, 650);
-            cx.fillText("Sie haben genau 1 Aufnahme-Chance für das Unboxing.", 300, 675);
-
-            const a = document.createElement('a');
-            a.href = c.toDataURL('image/png');
-            a.download = `PackProof_ClientCard_${lastTrackingId}.png`;
-            a.click();
-        };
-    });
-
-    function showStatus(msg, isError) {
-        statusMsg.textContent = msg;
-        statusMsg.className = "status " + (isError ? "error" : "success");
+    async function retryCurrentUpload() {
+        if (!activeTrackingId) return;
+        const rec = await getPendingRecord(activeTrackingId);
+        if (!rec) return;
+        retryCurrentBtn.disabled = true;
+        await uploadSingleRecord(rec, true);
+        retryCurrentBtn.disabled = false;
     }
 
-    function resetForm() {
-        qrSection.style.display = 'none';
-        uploadBtn.disabled = true;
-        recordBtn.disabled = false;
-        recordBtn.textContent = "🔴 Aufnahme starten";
-        trackingInput.value = '';
+    async function syncAllPendingUploads(manualTrigger = false) {
+        if (isSyncingQueue) return;
+        if (!navigator.onLine) {
+            if (manualTrigger) {
+                showStatus("⚠️ Derzeit offline. Sobald eine Internetverbindung besteht, startet der Upload automatisch.", "warning");
+            }
+            return;
+        }
+
+        const pending = await getAllPendingRecords();
+        if (!pending.length) return;
+
+        isSyncingQueue = true;
+        retryAllBtn.disabled = true;
+        retryAllBtn.textContent = "⏳ Übertrage...";
+
+        try {
+            for (const rec of pending) {
+                const isCurrent = rec.tracking_id === activeTrackingId;
+                const result = await uploadSingleRecord(rec, isCurrent);
+                if (!result.ok && (result.reason === "offline" || result.reason === "unauthorized" || result.reason === "network")) {
+                    break;
+                }
+            }
+        } finally {
+            isSyncingQueue = false;
+            retryAllBtn.disabled = false;
+            retryAllBtn.textContent = "🔄 Jetzt hochladen";
+            await refreshPendingQueueUI();
+        }
+    }
+
+    function showSealedCertificate(trackingId, certificateUrl, reportPath, sha256Hash) {
+        lastCertificateUrl = certificateUrl;
+        lastCertificateHash = sha256Hash;
+
+        localSealCard.style.display = "none";
+        certTrackingIdEl.textContent = `#${trackingId}`;
+        certUrlDisplay.textContent = certificateUrl;
+        certHashDisplay.textContent = sha256Hash;
+        openReportLink.href = reportPath;
+        certificateSection.style.display = "flex";
+
+        showStatus("✅ Verpackungsvideo erfolgreich übertragen & kryptografisch versiegelt!", "success");
+    }
+
+    async function copyToClipboard(text, btnEl, defaultText) {
+        if (!text) return;
+        let ok = false;
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(text);
+                ok = true;
+            } catch (e) {
+                ok = false;
+            }
+        }
+        if (!ok) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+            document.body.removeChild(ta);
+        }
+        if (ok && btnEl) {
+            btnEl.textContent = "✓ Kopiert!";
+            setTimeout(() => { btnEl.textContent = defaultText; }, 2000);
+        }
+    }
+
+    function copyCertLink() {
+        copyToClipboard(lastCertificateUrl, copyCertLinkBtn, "🔗 Zertifikatslink kopieren");
+    }
+
+    function copyCertHash() {
+        copyToClipboard(lastCertificateHash, copyCertHashBtn, "🔐 SHA-256-Prüfwert kopieren");
+    }
+
+    function resetForNextShipment() {
+        isTakeLocked = false;
+        isRecording = false;
+        activeTrackingId = "";
+        activeIsOrderId = false;
+        recordedChunks = [];
+
+        certificateSection.style.display = "none";
+        localSealCard.style.display = "none";
+        hideStatus();
+
+        trackingInput.value = "";
+        trackingInput.disabled = false;
         isOrderIdCheckbox.checked = false;
+        isOrderIdCheckbox.disabled = false;
+        modeSelect.disabled = false;
+
         trackingLabel.textContent = "Sendungsnummer (DHL, Hermes, DPD, GLS, UPS):";
         trackingInput.placeholder = "z. B. 00340434161094042557";
-        statusMsg.style.display = 'none';
-        recordedChunks = [];
+
+        recordBtn.disabled = false;
+        recordBtn.className = "btn-start";
+        recordBtn.textContent = "🔴 Aufnahme starten";
+        trackingInput.focus();
     }
+
+    // ==========================================
+    // 7. Initialisierung & Auto-Reconnect Listener
+    // ==========================================
+    window.addEventListener('online', () => {
+        updateNetworkBanner();
+        syncAllPendingUploads(false);
+    });
+    window.addEventListener('offline', () => {
+        updateNetworkBanner();
+    });
+
+    (async function initPage() {
+        updateNetworkBanner();
+        await initCamera();
+        const pending = await refreshPendingQueueUI();
+        if (pending.length > 0 && navigator.onLine) {
+            await syncAllPendingUploads(false);
+        }
+    })();
 </script>
 
 </body>
