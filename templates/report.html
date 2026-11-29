@@ -3,100 +3,459 @@
 <head>
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
-    <title>PackProof Prüfbericht — #{{ inspection.tracking_id }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digitales Verpackungszertifikat — #{{ inspection.tracking_id }} | PackProof Inspection</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #0f172a !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-card {
+                background: #ffffff !important;
+                border: 1px solid #cbd5e1 !important;
+                box-shadow: none !important;
+                color: #0f172a !important;
+            }
+            .print-subcard {
+                background: #f8fafc !important;
+                border: 1px solid #cbd5e1 !important;
+                color: #0f172a !important;
+            }
+            .print-text-dark {
+                color: #0f172a !important;
+            }
+            .print-text-muted {
+                color: #475569 !important;
+            }
+            .print-hash {
+                background: #f1f5f9 !important;
+                border: 1px solid #94a3b8 !important;
+                color: #065f46 !important;
+            }
+            video {
+                display: none !important;
+            }
+        }
+    </style>
 </head>
-<body class="bg-slate-900 text-white min-h-screen py-8 px-4">
+<body class="bg-slate-900 text-slate-100 min-h-screen py-6 sm:py-10 px-4 antialiased">
 
     <div class="max-w-4xl mx-auto space-y-6">
-        <!-- Верхняя навигация -->
-        <div class="flex justify-between items-center">
-            <a href="/" class="flex items-center gap-2 text-indigo-400 font-extrabold text-xl">
-                <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-xs px-2 py-0.5 rounded">PPI</span>
+        <!-- Obere Navigation -->
+        <header class="no-print flex flex-wrap justify-between items-center gap-3" translate="no">
+            <a href="/" class="flex items-center gap-2.5 text-sky-400 hover:text-sky-300 font-extrabold text-lg sm:text-xl transition">
+                <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-xs font-black tracking-wider px-2.5 py-0.5 rounded-md">PPI</span>
                 <span>PackProof Inspection</span>
             </a>
-            <a href="/app" class="text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 rounded-lg transition">Dashboard</a>
-        </div>
 
-        <!-- Карточка сертификата -->
-        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 md:p-8 shadow-2xl space-y-6">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-700 pb-5 gap-4">
-                <div>
-                    <p class="text-xs uppercase tracking-wider text-slate-400">Kryptografischer Prüfbericht</p>
-                    <h1 class="text-2xl md:text-3xl font-mono font-bold text-white mt-1">#{{ inspection.tracking_id }}</h1>
-                </div>
-                <div>
-                    {% if inspection.status == 'verified' %}
-                        <span class="px-4 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-sm font-semibold">✅ Verpackung verifiziert</span>
-                    {% elif inspection.status == 'unboxed' %}
-                        <span class="px-4 py-1.5 rounded-full bg-sky-500/15 border border-sky-500 text-sky-400 text-sm font-semibold">📦 Zweiseitig verifiziert</span>
-                    {% elif inspection.status == 'disputed' %}
-                        <span class="px-4 py-1.5 rounded-full bg-rose-500/15 border border-rose-500 text-rose-400 text-sm font-semibold">⚠️ Streitfall gemeldet</span>
-                    {% endif %}
-                </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    data-copy-value="{{ certificate_url }}"
+                    data-default-label="Zertifikatslink kopieren"
+                    onclick="copyFromButton(this)"
+                    class="inline-flex items-center gap-1.5 text-xs sm:text-sm bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-medium px-3.5 py-2 rounded-lg transition cursor-pointer"
+                >
+                    <span>🔗</span>
+                    <span class="copy-label">Zertifikatslink kopieren</span>
+                </button>
+                <button
+                    type="button"
+                    onclick="window.print()"
+                    class="inline-flex items-center gap-1.5 text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium px-3.5 py-2 rounded-lg transition cursor-pointer"
+                >
+                    <span>📄</span>
+                    <span>Als PDF drucken</span>
+                </button>
+                {% if is_logged_in %}
+                <a href="/app" class="text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium px-3.5 py-2 rounded-lg transition">
+                    Dashboard
+                </a>
+                {% endif %}
             </div>
+        </header>
 
-            <!-- Метаданные и QR -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center bg-slate-900/70 p-5 rounded-xl border border-slate-700">
-                <div class="md:col-span-2 space-y-3">
-                    <div>
-                        <p class="text-xs text-slate-400">Zeitstempel (UTC)</p>
-                        <p class="text-sm font-medium text-slate-200">{{ inspection.created_at.strftime('%d.%m.%Y — %H:%M:%S') }} UTC</p>
-                    </div>
-                    <div>
-                        <p class="text-xs text-slate-400">SHA-256 Fingerabdruck (Verpackungsvideo)</p>
-                        <p class="text-xs font-mono text-emerald-400 break-all bg-slate-950 p-2 rounded border border-slate-800 mt-1">
-                            {{ inspection.packing_sha256 or 'N/A' }}
+        <!-- Hauptkarte: Digitales Verpackungszertifikat -->
+        <main class="print-card bg-slate-800 border border-slate-700 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+
+            <!-- Kopfzeile des Zertifikats -->
+            <div class="border-b border-slate-700 pb-6 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div class="space-y-1.5" translate="no">
+                        <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <span>Digitales Verpackungszertifikat (Verkäufernachweis)</span>
+                        </div>
+                        <p class="print-text-muted text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
+                            Kryptografisch gesicherter Versand- und Verpackungsnachweis zur Vorlage bei Streitfällen und Reklamationen
+                            (PayPal, eBay, Kleinanzeigen, Klarna sowie DHL, Hermes und weitere Paketdienste).
                         </p>
                     </div>
+
+                    <div class="flex flex-col sm:items-end gap-2 shrink-0" translate="no">
+                        {% if inspection.status == 'disputed' %}
+                        <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/60 text-rose-300 text-xs sm:text-sm font-semibold">
+                            <span>⚠️</span>
+                            <span>Streitfall dokumentiert</span>
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-xs sm:text-sm font-semibold">
+                            <span>✅</span>
+                            <span>Kryptografisch versiegelt</span>
+                        </span>
+                        {% endif %}
+                        <span class="print-text-muted text-[11px] font-mono text-slate-400">
+                            Zertifikats-Nr.: <strong class="print-text-dark text-slate-200">{{ certificate_id }}</strong>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Hervorgehobene Sendungs- / Auftragsnummer -->
+                <div class="print-subcard bg-slate-900/80 border border-slate-700 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="space-y-1" translate="no">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="print-text-muted text-xs uppercase tracking-wider font-semibold text-slate-400">
+                                {{ reference_info.type_label }}
+                            </span>
+                            <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300">
+                                {{ reference_info.carrier_hint }}
+                            </span>
+                        </div>
+                        <h1 class="print-text-dark text-2xl sm:text-3xl font-mono font-bold tracking-tight text-white break-all">
+                            {{ inspection.tracking_id }}
+                        </h1>
+                    </div>
+
+                    <button
+                        type="button"
+                        data-copy-value="{{ inspection.tracking_id }}"
+                        data-default-label="Nummer kopieren"
+                        onclick="copyFromButton(this)"
+                        class="no-print shrink-0 inline-flex items-center justify-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-medium px-3.5 py-2 rounded-lg transition cursor-pointer"
+                        translate="no"
+                    >
+                        <span>📋</span>
+                        <span class="copy-label">Nummer kopieren</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Metadaten (Server-Zeitstempel, SHA-256, Zertifikatslink) + QR-Code -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+                <div class="lg:col-span-2 space-y-4">
+
+                    <!-- Exakter Server-Zeitstempel -->
+                    <div class="print-subcard bg-slate-900/70 border border-slate-700 rounded-xl p-4 space-y-1.5" translate="no">
+                        <p class="print-text-muted text-xs uppercase tracking-wider font-semibold text-slate-400">
+                            Server-Zeitstempel der Verpackungsfixierung
+                        </p>
+                        {% if timestamps.berlin_display %}
+                        <p class="print-text-dark text-base sm:text-lg font-semibold font-mono text-white">
+                            {{ timestamps.berlin_display }}
+                        </p>
+                        <p class="print-text-muted text-xs font-mono text-slate-400">
+                            UTC: {{ timestamps.utc_display }} · ISO-8601: {{ timestamps.utc_iso }}
+                        </p>
+                        {% else %}
+                        <p class="print-text-dark text-base sm:text-lg font-semibold font-mono text-white">
+                            {{ timestamps.utc_display }}
+                        </p>
+                        {% if timestamps.utc_iso %}
+                        <p class="print-text-muted text-xs font-mono text-slate-400">
+                            ISO-8601: {{ timestamps.utc_iso }}
+                        </p>
+                        {% endif %}
+                        {% endif %}
+                        <p class="print-text-muted text-[11px] text-slate-400 pt-1">
+                            Unveränderlich durch den PackProof-Server unmittelbar nach Abschluss der direkten Kameraaufnahme protokolliert.
+                        </p>
+                    </div>
+
+                    <!-- Kryptografischer SHA-256 Hash -->
+                    <div class="print-subcard bg-slate-900/70 border border-slate-700 rounded-xl p-4 space-y-2.5" translate="no">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="print-text-muted text-xs uppercase tracking-wider font-semibold text-slate-400">
+                                Kryptografischer SHA-256-Prüfwert (Videodatei)
+                            </p>
+                            {% if inspection.packing_sha256 %}
+                            <button
+                                type="button"
+                                data-copy-value="{{ inspection.packing_sha256 }}"
+                                data-default-label="SHA-256 kopieren"
+                                onclick="copyFromButton(this)"
+                                class="no-print inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                            >
+                                <span>🔐</span>
+                                <span class="copy-label">SHA-256 kopieren</span>
+                            </button>
+                            {% endif %}
+                        </div>
+
+                        <div class="print-hash font-mono text-xs sm:text-[13px] text-emerald-400 break-all bg-slate-950 p-3 rounded-lg border border-slate-800 select-all leading-relaxed">
+                            {{ inspection.packing_sha256 or 'Nicht verfügbar' }}
+                        </div>
+
+                        <p class="print-text-muted text-[11px] text-slate-400">
+                            Eindeutiger digitaler Fingerabdruck der Original-Videodatei. Bereits die Änderung eines einzelnen Bits würde einen vollständig anderen Hash-Wert erzeugen.
+                        </p>
+                    </div>
+
+                    <!-- Zertifikats-Link -->
+                    <div class="print-subcard bg-slate-900/70 border border-slate-700 rounded-xl p-4 space-y-2" translate="no">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="print-text-muted text-xs uppercase tracking-wider font-semibold text-slate-400">
+                                Direkter Zertifikatslink (für Streitfall-Einreichung)
+                            </p>
+                            <button
+                                type="button"
+                                data-copy-value="{{ certificate_url }}"
+                                data-default-label="Link kopieren"
+                                onclick="copyFromButton(this)"
+                                class="no-print inline-flex items-center gap-1.5 text-xs bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                            >
+                                <span>🔗</span>
+                                <span class="copy-label">Link kopieren</span>
+                            </button>
+                        </div>
+                        <p class="print-text-dark text-xs font-mono text-sky-300 break-all bg-slate-950/80 px-3 py-2 rounded-lg border border-slate-800 select-all">
+                            {{ certificate_url }}
+                        </p>
+                    </div>
+
                     {% if inspection.dispute_note %}
-                    <div class="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg">
-                        <p class="text-xs font-bold text-rose-400">Streitfall-Notiz:</p>
-                        <p class="text-xs text-slate-300 mt-1">{{ inspection.dispute_note }}</p>
+                    <div class="p-4 bg-rose-500/10 border border-rose-500/40 rounded-xl space-y-1" translate="no">
+                        <p class="text-xs uppercase tracking-wider font-bold text-rose-400">Dokumentierter Fallhinweis (Verkäufer)</p>
+                        <p class="text-sm text-slate-200 leading-relaxed">{{ inspection.dispute_note }}</p>
                     </div>
                     {% endif %}
                 </div>
 
-                <div class="flex flex-col items-center justify-center bg-white p-3 rounded-xl w-fit mx-auto">
-                    <img src="/api/qr/{{ inspection.tracking_id }}" alt="QR Code" class="w-32 h-32">
-                    <span class="text-[10px] text-slate-800 font-mono mt-1">Scan to Verify</span>
-                </div>
-            </div>
-
-            <!-- Видео-плееры (Упаковка + Распаковка) -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Видео продавца -->
-                <div class="space-y-2">
-                    <h3 class="text-sm font-semibold text-indigo-400">1. Verpackungsnachweis (Absender)</h3>
-                    {% if inspection.packing_video_url %}
-                    <video controls class="w-full rounded-xl bg-black border border-slate-700 shadow-lg">
-                        <source src="{{ inspection.packing_video_url }}" type="video/webm">
-                    </video>
-                    {% else %}
-                    <div class="h-48 bg-slate-900 rounded-xl flex items-center justify-center text-slate-500 text-sm">Kein Video vorhanden</div>
-                    {% endif %}
-                </div>
-
-                <!-- Видео покупателя -->
-                <div class="space-y-2">
-                    <h3 class="text-sm font-semibold text-emerald-400">2. Unboxing-Nachweis (Empfänger)</h3>
-                    {% if inspection.unboxing_video_url %}
-                    <video controls class="w-full rounded-xl bg-black border border-slate-700 shadow-lg">
-                        <source src="{{ inspection.unboxing_video_url }}" type="video/webm">
-                    </video>
-                    <p class="text-[11px] font-mono text-slate-400 break-all">SHA-256: {{ inspection.unboxing_sha256 }}</p>
-                    {% else %}
-                    <div class="h-48 bg-slate-900 border border-dashed border-slate-700 rounded-xl flex flex-col items-center justify-center p-4 text-center">
-                        <p class="text-xs text-slate-400 mb-3">Noch kein Unboxing-Video vom Empfänger hochgeladen.</p>
-                        <a href="/verify?id={{ inspection.tracking_id }}" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg font-medium transition">
-                            Unboxing mit PIN starten →
-                        </a>
+                <!-- QR-Code des Zertifikats -->
+                <div class="print-subcard bg-slate-900/70 border border-slate-700 rounded-xl p-5 flex flex-col items-center justify-center text-center gap-3" translate="no">
+                    <p class="print-text-muted text-xs uppercase tracking-wider font-semibold text-slate-400">
+                        Zertifikats-QR-Code
+                    </p>
+                    <div class="relative bg-white p-3 rounded-xl shadow-lg inline-block">
+                        <img
+                            src="{{ qr_url }}"
+                            alt="QR-Code für Verpackungszertifikat {{ inspection.tracking_id }}"
+                            class="w-40 h-40 block"
+                        >
+                        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <span class="bg-slate-900 text-emerald-400 border-2 border-emerald-500 font-black text-[10px] tracking-wider px-1.5 py-0.5 rounded">
+                                PPI
+                            </span>
+                        </div>
                     </div>
-                    {% endif %}
+                    <div class="space-y-1">
+                        <p class="print-text-dark text-xs font-semibold text-slate-200">
+                            Scannen zur Online-Prüfung
+                        </p>
+                        <p class="print-text-muted text-[11px] text-slate-400 leading-snug">
+                            Führt direkt zu diesem digitalen Verpackungszertifikat unter packproofinspection.com.
+                        </p>
+                    </div>
                 </div>
             </div>
-        </div>
+
+            <!-- Videobeweis der Verkäufer-Verpackung + 30-Tage-DSGVO-Behandlung -->
+            <section class="space-y-3 pt-2" translate="no">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h2 class="print-text-dark text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <span class="text-sky-400">🎥</span>
+                        <span>Verpackungsvideo des Verkäufers</span>
+                    </h2>
+
+                    <span
+                        id="retentionStatusBadge"
+                        class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full w-fit {% if video_available %}bg-sky-500/10 border border-sky-500/30 text-sky-300{% else %}bg-amber-500/10 border border-amber-500/40 text-amber-300{% endif %}"
+                    >
+                        {% if video_available %}
+                            <span>⏳</span>
+                            <span>
+                                Verfügbar ({{ retention_days }}-Tage-Speicherfrist{% if timestamps.expires_at_display %}, bis {{ timestamps.expires_at_display }}{% endif %})
+                            </span>
+                        {% else %}
+                            <span>🛡️</span>
+                            <span>DSGVO-Archivstatus · Zertifikat &amp; Hash gültig</span>
+                        {% endif %}
+                    </span>
+                </div>
+
+                {% if video_available %}
+                <!-- Aktiver Videoplayer (Fallback bei 404/Ladefehler über onerror) -->
+                <div id="videoPlayerContainer" class="space-y-2.5">
+                    <div class="rounded-xl overflow-hidden bg-black border border-slate-700 shadow-xl">
+                        <video
+                            id="packingVideo"
+                            src="{{ inspection.packing_video_url }}"
+                            controls
+                            playsinline
+                            preload="metadata"
+                            onerror="handleVideoUnavailable()"
+                            class="w-full max-h-[540px] bg-black"
+                        >
+                            Ihr Browser unterstützt die Wiedergabe dieses Videoformats nicht.
+                        </video>
+                    </div>
+                    <p class="no-print text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+                        <span>Ununterbrochene Live-Aufzeichnung des Verkäufers vor dem Versand (Originaldatei).</span>
+                        {% if timestamps.days_remaining > 0 %}
+                        <span class="text-slate-400">
+                            Automatische DSGVO-Löschung in ca. <strong class="text-slate-200">{{ timestamps.days_remaining }} {% if timestamps.days_remaining == 1 %}Tag{% else %}Tagen{% endif %}</strong>.
+                        </span>
+                        {% endif %}
+                    </p>
+                </div>
+                {% endif %}
+
+                <!-- DSGVO-Hinweis bei abgelaufener Speicherfrist (>30 Tage) oder entfernter Datei in R2 -->
+                <div
+                    id="videoExpiredNotice"
+                    class="print-subcard {% if video_available %}hidden{% endif %} bg-slate-900/90 border border-amber-500/40 rounded-xl p-5 sm:p-6 space-y-4"
+                    role="status"
+                >
+                    <div class="flex items-start gap-3.5">
+                        <div class="shrink-0 w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-lg">
+                            🛡️
+                        </div>
+                        <div class="space-y-1.5">
+                            <h3 class="print-text-dark text-sm sm:text-base font-bold text-amber-300">
+                                Videodatei nach Ablauf der {{ retention_days }}-tägigen Speicherfrist gemäß DSGVO automatisch gelöscht
+                            </h3>
+                            <p class="print-text-muted text-xs sm:text-sm text-slate-300 leading-relaxed">
+                                Zur Einhaltung des Grundsatzes der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) werden
+                                Verpackungsvideos nach <strong>{{ retention_days }} Tagen</strong> automatisch und unwiderruflich
+                                aus dem Cloud-Speicher (Cloudflare R2) entfernt.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="bg-emerald-500/10 border border-emerald-500/35 rounded-lg p-3.5 sm:p-4 flex items-start gap-3">
+                        <span class="text-emerald-400 text-base shrink-0 mt-0.5">✅</span>
+                        <div class="space-y-1">
+                            <p class="print-text-dark text-xs sm:text-sm font-semibold text-emerald-300">
+                                Zertifikat, Server-Zeitstempel und SHA-256-Prüfwert bleiben vollständig gültig
+                            </p>
+                            <p class="print-text-muted text-xs text-slate-300 leading-relaxed">
+                                Dieses digitale Verpackungszertifikat behält seine volle Beweiskraft. Liegt eine lokal
+                                gesicherte Kopie der Original-Videodatei vor, lässt sich deren unveränderte Echtheit
+                                jederzeit anhand des oben aufgeführten SHA-256-Prüfwerts mathematisch verifizieren.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Prüfkriterien & Hinweis für Streitfallprüfer -->
+            <section class="print-subcard bg-slate-900/60 border border-slate-700/80 rounded-xl p-4 sm:p-5 space-y-3" translate="no">
+                <h3 class="print-text-dark text-xs uppercase tracking-wider font-bold text-slate-300">
+                    Technische Echtheitsmerkmale für Streitfallprüfer (PayPal · eBay · Kleinanzeigen · Klarna · DHL · Hermes)
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-400 leading-relaxed">
+                    <div class="bg-slate-950/60 print-subcard border border-slate-800 rounded-lg p-3 space-y-1">
+                        <p class="print-text-dark font-semibold text-slate-200">1. Direkte Kamera-Aufzeichnung</p>
+                        <p class="print-text-muted">Die Aufnahme erfolgt live über die Kamera im Browser. Das Hochladen vorab bearbeiteter Dateien ist technisch unterbunden.</p>
+                    </div>
+                    <div class="bg-slate-950/60 print-subcard border border-slate-800 rounded-lg p-3 space-y-1">
+                        <p class="print-text-dark font-semibold text-slate-200">2. SHA-256 Integritätssiegel</p>
+                        <p class="print-text-muted">Der kryptografische Prüfwert wird serverseitig bei Eingang berechnet und unveränderlich mit der Sendungs-ID verknüpft.</p>
+                    </div>
+                    <div class="bg-slate-950/60 print-subcard border border-slate-800 rounded-lg p-3 space-y-1">
+                        <p class="print-text-dark font-semibold text-slate-200">3. Revisionssichere Zeitmarke</p>
+                        <p class="print-text-muted">Datum und Uhrzeit stammen direkt vom PackProof-Server und belegen den Verpackungszeitpunkt unabhängig vom Endgerät.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Fußzeile -->
+        <footer class="no-print flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500 px-1" translate="no">
+            <span>PackProof Inspection (PPI) · Digitales Verpackungszertifikat</span>
+            <div class="flex items-center gap-4">
+                <a href="/impressum" class="hover:text-slate-300 transition">Impressum</a>
+                <a href="/datenschutz" class="hover:text-slate-300 transition">Datenschutz (DSGVO)</a>
+            </div>
+        </footer>
     </div>
 
+    <script>
+        function handleVideoUnavailable() {
+            const container = document.getElementById('videoPlayerContainer');
+            const notice = document.getElementById('videoExpiredNotice');
+            const badge = document.getElementById('retentionStatusBadge');
+
+            if (container) {
+                container.classList.add('hidden');
+            }
+            if (notice) {
+                notice.classList.remove('hidden');
+            }
+            if (badge) {
+                badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full w-fit bg-amber-500/10 border border-amber-500/40 text-amber-300';
+                badge.innerHTML = '<span>🛡️</span><span>DSGVO-Archivstatus · Zertifikat &amp; Hash gültig</span>';
+            }
+        }
+
+        const packingVideoEl = document.getElementById('packingVideo');
+        if (packingVideoEl) {
+            packingVideoEl.addEventListener('error', handleVideoUnavailable);
+        }
+
+        function copyFromButton(buttonEl) {
+            if (!buttonEl) return;
+            const value = buttonEl.dataset.copyValue || '';
+            const defaultLabel = buttonEl.dataset.defaultLabel || 'Kopieren';
+            copyText(value, buttonEl, defaultLabel);
+        }
+
+        async function copyText(text, buttonEl, defaultLabel) {
+            if (!text) return;
+            let copied = false;
+
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    copied = true;
+                } catch (e) {
+                    copied = false;
+                }
+            }
+
+            if (!copied) {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.focus();
+                textarea.select();
+                try {
+                    copied = document.execCommand('copy');
+                } catch (e) {
+                    copied = false;
+                }
+                document.body.removeChild(textarea);
+            }
+
+            if (copied && buttonEl) {
+                const labelEl = buttonEl.querySelector('.copy-label');
+                if (labelEl) {
+                    labelEl.textContent = '✓ Kopiert!';
+                    buttonEl.classList.add('ring-2', 'ring-emerald-400/60');
+                    setTimeout(() => {
+                        labelEl.textContent = defaultLabel;
+                        buttonEl.classList.remove('ring-2', 'ring-emerald-400/60');
+                    }, 2000);
+                }
+            }
+        }
+    </script>
 </body>
 </html>

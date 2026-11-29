@@ -3,12 +3,18 @@ import re
 import io
 import uuid
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import boto3
+from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 import qrcode
+import requests
 from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException, Depends
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -156,15 +162,135 @@ def validate_tracking_id(raw_code: str, is_order_id: bool = False) -> str:
     )
 
 
+VIDEO_RETENTION_DAYS = 30
+
+
+def get_r2_client(timeout_seconds: int = 5):
+    return boto3.client(
+        service_name="s3",
+        endpoint_url=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
+        aws_access_key_id=R2_ACCESS_KEY,
+        aws_secret_access_key=R2_SECRET_KEY,
+        region_name="auto",
+        config=BotoConfig(
+            connect_timeout=timeout_seconds,
+            read_timeout=timeout_seconds,
+            retries={"max_attempts": 1},
+        ),
+    )
+
+
+def detect_reference_info(tracking_id: str) -> dict:
+    cleaned = re.sub(r"[\s\-]+", "", (tracking_id or "").strip().upper())
+    matched_carriers = [name for name, pattern in CARRIER_PATTERNS if pattern.match(cleaned)]
+    if matched_carriers:
+        return {
+            "type_label": "Sendungsnummer",
+            "carrier_hint": " / ".join(matched_carriers),
+            "is_order_id": False,
+        }
+    return {
+        "type_label": "Auftragsnummer",
+        "carrier_hint": "Bestell- / Referenznummer",
+        "is_order_id": True,
+    }
+
+
+def check_video_available(video_url: Optional[str]) -> bool:
+    """Prüft, ob die Videodatei im Cloudflare R2 oder lokalen Speicher noch abrufbar ist."""
+    if not video_url or not video_url.strip():
+        return False
+
+    url = video_url.strip()
+
+    if url.startswith("/videos/"):
+        rel_path = url[len("/videos/"):].lstrip("/")
+        base_dir = os.path.abspath("videos")
+        local_path = os.path.abspath(os.path.join(base_dir, rel_path))
+        if not local_path.startswith(base_dir + os.sep):
+            return False
+        return os.path.isfile(local_path) and os.path.getsize(local_path) > 0
+
+    public_base = R2_PUBLIC_URL.rstrip("/")
+    if R2_ACCOUNT_ID and R2_ACCESS_KEY and R2_SECRET_KEY and public_base and url.startswith(public_base + "/"):
+        r2_key = url[len(public_base) + 1:]
+        try:
+            s3 = get_r2_client(timeout_seconds=3)
+            s3.head_object(Bucket=R2_BUCKET_NAME, Key=r2_key)
+            return True
+        except ClientError as exc:
+            error_code = str(exc.response.get("Error", {}).get("Code", ""))
+            status_code = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if status_code == 404 or error_code in ("404", "NoSuchKey", "NotFound"):
+                return False
+            return True
+        except Exception:
+            return True
+
+    if url.startswith("http://") or url.startswith("https://"):
+        try:
+            resp = requests.head(url, timeout=3, allow_redirects=True)
+            if resp.status_code in (404, 410):
+                return False
+            if 200 <= resp.status_code < 400:
+                return True
+            return False
+        except Exception:
+            return True
+
+    return False
+
+
+def format_certificate_timestamps(created_at: Optional[datetime]) -> dict:
+    if not created_at:
+        return {
+            "utc_display": "Nicht verfügbar",
+            "utc_iso": "",
+            "berlin_display": None,
+            "expires_at_utc": None,
+            "expires_at_display": None,
+            "age_expired": False,
+            "days_remaining": 0,
+        }
+
+    if created_at.tzinfo is not None:
+        created_utc = created_at.astimezone(timezone.utc).replace(tzinfo=None)
+    else:
+        created_utc = created_at
+
+    now_utc = datetime.utcnow()
+    expires_at_utc = created_utc + timedelta(days=VIDEO_RETENTION_DAYS)
+    age_expired = now_utc >= expires_at_utc
+    remaining_seconds = (expires_at_utc - now_utc).total_seconds()
+    days_remaining = int((remaining_seconds + 86399) // 86400) if remaining_seconds > 0 else 0
+
+    berlin_display = None
+    expires_at_display = expires_at_utc.strftime("%d.%m.%Y")
+    try:
+        berlin_tz = ZoneInfo("Europe/Berlin")
+        created_berlin = created_utc.replace(tzinfo=timezone.utc).astimezone(berlin_tz)
+        tz_abbr = created_berlin.tzname() or "MEZ"
+        tz_de = {"CET": "MEZ", "CEST": "MESZ"}.get(tz_abbr, tz_abbr)
+        berlin_display = f"{created_berlin.strftime('%d.%m.%Y — %H:%M:%S')} {tz_de}"
+        expires_berlin = expires_at_utc.replace(tzinfo=timezone.utc).astimezone(berlin_tz)
+        expires_at_display = expires_berlin.strftime("%d.%m.%Y")
+    except ZoneInfoNotFoundError:
+        pass
+
+    return {
+        "utc_display": f"{created_utc.strftime('%d.%m.%Y — %H:%M:%S')} UTC",
+        "utc_iso": created_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "berlin_display": berlin_display,
+        "expires_at_utc": expires_at_utc,
+        "expires_at_display": expires_at_display,
+        "age_expired": age_expired,
+        "days_remaining": days_remaining,
+    }
+
+
 def upload_bytes_to_storage(file_bytes: bytes, filename: str, content_type: str) -> str:
     if R2_ACCOUNT_ID and R2_ACCESS_KEY and R2_SECRET_KEY and R2_PUBLIC_URL:
-        s3 = boto3.client(
-            service_name="s3",
-            endpoint_url=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
-            aws_access_key_id=R2_ACCESS_KEY,
-            aws_secret_access_key=R2_SECRET_KEY,
-            region_name="auto",
-        )
+        s3 = get_r2_client(timeout_seconds=30)
         s3.put_object(
             Bucket=R2_BUCKET_NAME,
             Key=filename,
@@ -304,10 +430,14 @@ async def upload_packing_video(
     return JSONResponse({"success": True, "tracking_id": clean_id, "sha256": sha256_hash})
 
 @app.get("/api/qr/{tracking_id}")
-async def get_qr_image(tracking_id: str):
-    verify_url = f"{APP_BASE_URL.rstrip('/')}/verify?id={tracking_id}"
+async def get_qr_image(tracking_id: str, target: Optional[str] = None):
+    encoded_id = quote(tracking_id.strip(), safe="")
+    if target == "report":
+        qr_target_url = f"{APP_BASE_URL.rstrip('/')}/report/{encoded_id}"
+    else:
+        qr_target_url = f"{APP_BASE_URL.rstrip('/')}/verify?id={encoded_id}"
     qr = qrcode.QRCode(version=1, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=2)
-    qr.add_data(verify_url)
+    qr.add_data(qr_target_url)
     qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
 
@@ -505,13 +635,47 @@ async def open_dispute(
 
 @app.get("/report/{tracking_id}", response_class=HTMLResponse)
 async def report_page(request: Request, tracking_id: str, db: Session = Depends(get_db)):
-    inspection = db.query(Inspection).filter(Inspection.tracking_id == tracking_id.strip()).first()
+    clean_id = tracking_id.strip()
+    inspection = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
     if not inspection:
-        raise HTTPException(status_code=404, detail="Bericht nicht gefunden")
+        raise HTTPException(status_code=404, detail="Zertifikat nicht gefunden")
+
+    timestamps = format_certificate_timestamps(inspection.created_at)
+    has_video_url = bool(inspection.packing_video_url and inspection.packing_video_url.strip())
+
+    if timestamps["age_expired"]:
+        video_expired = True
+        video_available = False
+    elif not has_video_url:
+        video_expired = True
+        video_available = False
+    else:
+        video_exists = await run_in_threadpool(check_video_available, inspection.packing_video_url)
+        video_expired = not video_exists
+        video_available = video_exists
+
+    reference_info = detect_reference_info(inspection.tracking_id)
+    encoded_id = quote(inspection.tracking_id, safe="")
+    certificate_url = f"{APP_BASE_URL.rstrip('/')}/report/{encoded_id}"
+    qr_url = f"/api/qr/{encoded_id}?target=report"
+    cert_year = inspection.created_at.year if inspection.created_at else datetime.utcnow().year
+    certificate_id = f"PPI-{cert_year}-{inspection.id:06d}"
+
     return templates.TemplateResponse(
         request=request,
         name="report.html",
-        context={"inspection": inspection},
+        context={
+            "inspection": inspection,
+            "certificate_id": certificate_id,
+            "certificate_url": certificate_url,
+            "qr_url": qr_url,
+            "reference_info": reference_info,
+            "timestamps": timestamps,
+            "video_expired": video_expired,
+            "video_available": video_available,
+            "retention_days": VIDEO_RETENTION_DAYS,
+            "is_logged_in": bool(request.session.get("user_id")),
+        },
     )
 
 
