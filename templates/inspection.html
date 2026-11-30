@@ -1144,29 +1144,24 @@
     });
 
     // ==========================================
-    // 4. Kamera-Initialisierung (audio: false) & DSGVO-Gesichtsschutz (Canvas)
+    // 4. Kamera-Initialisierung (audio: false) & DSGVO-Gesichtsschutz (Pose + Gesicht)
     // ==========================================
-    const FACE_DETECT_INTERVAL_MS = 95;
-    const FACE_HOLD_MS = 520;           // ~500 ms Grace-Period bei schnellem Kopfdrehen ins Profil
-    const FACE_SMOOTH_ALPHA = 0.45;     // Koordinaten-Glättung (EMA) gegen Zittern
-    const HEAD_WIDTH_SCALE = 1.65;      // Volle Kopfbreite inkl. Ohren & Seitenprofil
-    const HEAD_HEIGHT_SCALE = 1.95;     // Volle Kopfhöhe inkl. Haare/Scheitel oben & Kinn/Bart unten
-    const HEAD_CENTER_Y_RATIO = 0.42;   // Zentrum leicht nach oben versetzt für Haare & Scheitel
-    const PIXELATE_GRID_SIZE = 14;      // Starke Pixelierung (~14x14 px) + blur(28px)
+    const FACE_DETECT_INTERVAL_MS = 90;
+    const FACE_HOLD_MS = 1000;          // 1000 ms Grace-Period gegen Flackern bei schnellen Bewegungen / 90°-Profil
+    const FACE_SMOOTH_ALPHA = 0.5;      // Koordinaten-Glättung mit Bindung an die nächste Zone
+    const PIXELATE_GRID_SIZE = 10;      // Harte blickdichte Mosaik-Pixelierung (~10x10 px)
     const MIN_DETECTION_CONFIDENCE = 0.25;
+    const MAX_POSES = 4;
 
-    let legacyFullRangeDetector = null;
-    let mediaPipeFaceDetector = null;
+    let poseLandmarker = null;
+    let faceDetector = null;
     let nativeFaceDetector = null;
-    let faceDetectorMode = "loading"; // loading | mediapipe_full | mediapipe_short | native | fallback
-    let trackedHeads = [];            // [{ cx, cy, rx, ry, lastSeen }]
+    let faceDetectorMode = "loading"; // loading | hybrid | pose | face | native | fallback
+    let trackedHeads = [];            // [{ cx, cy, w, h, lastSeen }]
     let lastDetectionRunAt = 0;
     let isDetectingFace = false;
     let canvasRenderStarted = false;
     let pixelMaskCanvas = null;
-    let featherMaskCanvas = null;
-    let lastCanvasW = 1280;
-    let lastCanvasH = 720;
 
     function updateFaceBlurUI() {
         const enabled = faceBlurToggle ? faceBlurToggle.checked : false;
@@ -1179,26 +1174,30 @@
             return;
         }
 
-        if (faceDetectorMode === "mediapipe_full") {
+        if (faceDetectorMode === "hybrid") {
             privacyBar.className = "privacy-bar";
-            faceBlurStatus.textContent = "✅ Aktiv (Full-Range 2–5 m · Vollkopf-Maske)";
-            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Vollkopf-Schutz · 750 kbit/s";
-        } else if (faceDetectorMode === "mediapipe_short") {
+            faceBlurStatus.textContent = "✅ Aktiv (Kopf+Schultern · bis 4 Pers., 2–4 m)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Mosaik-Kopfschutz · 750 kbit/s";
+        } else if (faceDetectorMode === "pose") {
             privacyBar.className = "privacy-bar";
-            faceBlurStatus.textContent = "✅ Aktiv (MediaPipe · Vollkopf-Maske)";
-            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Vollkopf-Schutz · 750 kbit/s";
+            faceBlurStatus.textContent = "✅ Aktiv (Pose-Kopfschutz · bis 4 Pers.)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Mosaik-Kopfschutz · 750 kbit/s";
+        } else if (faceDetectorMode === "face") {
+            privacyBar.className = "privacy-bar";
+            faceBlurStatus.textContent = "✅ Aktiv (MediaPipe Gesichtsschutz · Mosaik)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Mosaik-Kopfschutz · 750 kbit/s";
         } else if (faceDetectorMode === "native") {
             privacyBar.className = "privacy-bar";
-            faceBlurStatus.textContent = "✅ Aktiv (Browser-API · Vollkopf-Maske)";
-            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Vollkopf-Schutz · 750 kbit/s";
+            faceBlurStatus.textContent = "✅ Aktiv (Browser-API · Mosaik-Kopfschutz)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Mosaik-Kopfschutz · 750 kbit/s";
         } else if (faceDetectorMode === "fallback") {
             privacyBar.className = "privacy-bar fallback";
             faceBlurStatus.textContent = "⚠️ Offline-Fallback (KI nicht ladbar — Packtisch filmen)";
             if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 750 kbit/s";
         } else {
             privacyBar.className = "privacy-bar";
-            faceBlurStatus.textContent = "⏳ Initialisiere Full-Range Gesichtserkennung...";
-            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Vollkopf-Schutz · 750 kbit/s";
+            faceBlurStatus.textContent = "⏳ Initialisiere Kopf- & Schulter-Erkennung...";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Mosaik-Kopfschutz · 750 kbit/s";
         }
     }
 
@@ -1211,17 +1210,110 @@
         });
     }
 
-    function expandFaceBoxToHeadOval(x, y, w, h) {
-        const rx = Math.max(24, (w * HEAD_WIDTH_SCALE) / 2);
-        const ry = Math.max(30, (h * HEAD_HEIGHT_SCALE) / 2);
-        const cx = x + w / 2;
-        const cy = y + h * HEAD_CENTER_Y_RATIO;
-        return { cx, cy, rx, ry };
+    // Berechnet aus Pose-Keypoints (Kopf 0..8 + Schultern 11, 12) eine vollständige Kopfzone (inkl. 90°-Profil, Haare & Bart)
+    function computeHeadCapsuleFromPose(landmarks, canvasW, canvasH) {
+        if (!landmarks || landmarks.length < 13) return null;
+
+        const headIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+        let headPts = headIndices
+            .map(i => landmarks[i])
+            .filter(p => p && (p.visibility === undefined || p.visibility >= 0.15));
+
+        if (!headPts.length) {
+            headPts = headIndices.map(i => landmarks[i]).filter(Boolean);
+        }
+        if (!headPts.length) return null;
+
+        const xs = headPts.map(p => p.x * canvasW);
+        const ys = headPts.map(p => p.y * canvasH);
+        const minHeadX = Math.min(...xs);
+        const maxHeadX = Math.max(...xs);
+        const minHeadY = Math.min(...ys);
+        const maxHeadY = Math.max(...ys);
+
+        // Ohr-Abstand (Indizes 7 & 8) sowie Profilspanne (Nase bis Ohr)
+        const lm7 = landmarks[7];
+        const lm8 = landmarks[8];
+        let earDist = 0;
+        if (lm7 && lm8) {
+            earDist = Math.hypot((lm7.x - lm8.x) * canvasW, (lm7.y - lm8.y) * canvasH);
+        }
+        const horizontalHeadSpan = Math.max(earDist, maxHeadX - minHeadX);
+
+        // Schulterbreite & Schulterlinie (Indizes 11 & 12)
+        const lm11 = landmarks[11];
+        const lm12 = landmarks[12];
+        let shoulderDist = 0;
+        let shoulderMidY = null;
+        if (lm11 && lm12) {
+            const s11x = lm11.x * canvasW;
+            const s11y = lm11.y * canvasH;
+            const s12x = lm12.x * canvasW;
+            const s12y = lm12.y * canvasH;
+            shoulderDist = Math.hypot(s11x - s12x, s11y - s12y);
+            shoulderMidY = (s11y + s12y) / 2;
+        }
+
+        // Breite der Kopfzone = max(Ohrabstand * 2.2, Schulterbreite * 0.65)
+        const headW = Math.max(54, horizontalHeadSpan * 2.2, shoulderDist * 0.65);
+
+        // Obere Grenze deutlich über Augen/Nase (Scheitel & Haare), untere Grenze bis Kinn/Kragen (Bart),
+        // jedoch strikt nicht tiefer als die Schulterlinie (Hände & Paket auf dem Tisch bleiben scharf)
+        const topY = minHeadY - headW * 0.66;
+        const chinEstimateY = maxHeadY + headW * 0.56;
+        let bottomY = chinEstimateY;
+        if (shoulderMidY !== null && shoulderMidY > maxHeadY) {
+            bottomY = Math.min(chinEstimateY, shoulderMidY + headW * 0.04);
+        }
+
+        const headH = Math.max(headW * 1.15, bottomY - topY);
+        const cx = (minHeadX + maxHeadX) / 2;
+        // Zentrum über Augen-/Nasenhöhe verschieben, sodass Haare & Scheitel voll abgedeckt sind
+        const cy = topY + headH / 2;
+
+        return { cx, cy, w: headW, h: headH };
     }
 
-    function updateTrackedHeads(rawOvals, nowMs) {
-        if (!rawOvals || !rawOvals.length) {
-            // Grace-Period (~500 ms): letzte Position bei Kopfdrehung/Profil stabil halten
+    function expandFaceBoxToCapsule(x, y, w, h) {
+        const capW = Math.max(54, w * 1.7);
+        const capH = Math.max(66, h * 2.0);
+        const cx = x + w / 2;
+        const cy = y + h * 0.42;
+        return { cx, cy, w: capW, h: capH };
+    }
+
+    function mergePoseAndFaceCapsules(poseCapsules, faceCapsules) {
+        const merged = poseCapsules.map(c => ({ ...c }));
+
+        for (const fc of faceCapsules) {
+            let matched = false;
+            for (const pc of merged) {
+                const dist = Math.hypot(fc.cx - pc.cx, fc.cy - pc.cy);
+                const threshold = Math.max(pc.w, pc.h, fc.w, fc.h) * 0.65;
+                if (dist <= threshold) {
+                    // Vereinige beide Boxen leicht, falls FaceDetector breiter/höher ist
+                    const left = Math.min(pc.cx - pc.w / 2, fc.cx - fc.w / 2);
+                    const right = Math.max(pc.cx + pc.w / 2, fc.cx + fc.w / 2);
+                    const top = Math.min(pc.cy - pc.h / 2, fc.cy - fc.h / 2);
+                    const bottom = Math.max(pc.cy + pc.h / 2, fc.cy + fc.h / 2);
+                    pc.cx = (left + right) / 2;
+                    pc.cy = (top + bottom) / 2;
+                    pc.w = right - left;
+                    pc.h = bottom - top;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                merged.push({ ...fc });
+            }
+        }
+        return merged;
+    }
+
+    function updateTrackedHeads(rawCapsules, nowMs) {
+        if (!rawCapsules || !rawCapsules.length) {
+            // Grace-Period (1000 ms): hält letzte Position bei schnellen Bewegungen / Kopfdrehung stabil
             trackedHeads = trackedHeads.filter(h => (nowMs - h.lastSeen) <= FACE_HOLD_MS);
             return;
         }
@@ -1229,15 +1321,15 @@
         const usedPrev = new Set();
         const nextList = [];
 
-        for (const oval of rawOvals) {
+        for (const cap of rawCapsules) {
             let bestIdx = -1;
             let bestDist = Infinity;
 
             for (let i = 0; i < trackedHeads.length; i++) {
                 if (usedPrev.has(i)) continue;
                 const prev = trackedHeads[i];
-                const dist = Math.hypot(oval.cx - prev.cx, oval.cy - prev.cy);
-                const matchRadius = Math.max(prev.rx, prev.ry, oval.rx, oval.ry) * 1.9;
+                const dist = Math.hypot(cap.cx - prev.cx, cap.cy - prev.cy);
+                const matchRadius = Math.max(prev.w, prev.h, cap.w, cap.h) * 1.65;
                 if (dist <= matchRadius && dist < bestDist) {
                     bestDist = dist;
                     bestIdx = i;
@@ -1248,24 +1340,24 @@
                 usedPrev.add(bestIdx);
                 const prev = trackedHeads[bestIdx];
                 nextList.push({
-                    cx: prev.cx + (oval.cx - prev.cx) * FACE_SMOOTH_ALPHA,
-                    cy: prev.cy + (oval.cy - prev.cy) * FACE_SMOOTH_ALPHA,
-                    rx: prev.rx + (oval.rx - prev.rx) * FACE_SMOOTH_ALPHA,
-                    ry: prev.ry + (oval.ry - prev.ry) * FACE_SMOOTH_ALPHA,
+                    cx: prev.cx + (cap.cx - prev.cx) * FACE_SMOOTH_ALPHA,
+                    cy: prev.cy + (cap.cy - prev.cy) * FACE_SMOOTH_ALPHA,
+                    w: prev.w + (cap.w - prev.w) * FACE_SMOOTH_ALPHA,
+                    h: prev.h + (cap.h - prev.h) * FACE_SMOOTH_ALPHA,
                     lastSeen: nowMs
                 });
             } else {
                 nextList.push({
-                    cx: oval.cx,
-                    cy: oval.cy,
-                    rx: oval.rx,
-                    ry: oval.ry,
+                    cx: cap.cx,
+                    cy: cap.cy,
+                    w: cap.w,
+                    h: cap.h,
                     lastSeen: nowMs
                 });
             }
         }
 
-        // Nicht zugeordnete vorherige Köpfe innerhalb der Grace-Period behalten
+        // Nicht zugeordnete vorherige Kopfzonen bis Ablauf der 1000 ms Grace-Period behalten
         for (let i = 0; i < trackedHeads.length; i++) {
             if (!usedPrev.has(i) && (nowMs - trackedHeads[i].lastSeen) <= FACE_HOLD_MS) {
                 nextList.push(trackedHeads[i]);
@@ -1275,92 +1367,80 @@
         trackedHeads = nextList;
     }
 
-    function loadExternalScript(src, timeoutMs = 6000) {
-        return new Promise((resolve, reject) => {
-            const script = document.createElement("script");
-            script.src = src;
-            script.async = true;
-            script.crossOrigin = "anonymous";
-            const timer = setTimeout(() => {
-                script.remove();
-                reject(new Error("Script-Timeout: " + src));
-            }, timeoutMs);
-            script.onload = () => {
-                clearTimeout(timer);
-                resolve();
-            };
-            script.onerror = (err) => {
-                clearTimeout(timer);
-                script.remove();
-                reject(err);
-            };
-            document.head.appendChild(script);
-        });
+    async function createPoseLandmarkerSafe(vision, PoseLandmarker) {
+        const modelPath = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+        const baseCfg = {
+            runningMode: "VIDEO",
+            numPoses: MAX_POSES,
+            minPoseDetectionConfidence: MIN_DETECTION_CONFIDENCE,
+            minPosePresenceConfidence: MIN_DETECTION_CONFIDENCE,
+            minTrackingConfidence: MIN_DETECTION_CONFIDENCE
+        };
+        try {
+            return await PoseLandmarker.createFromOptions(vision, {
+                baseOptions: { modelAssetPath: modelPath, delegate: "GPU" },
+                ...baseCfg
+            });
+        } catch (gpuErr) {
+            return await PoseLandmarker.createFromOptions(vision, {
+                baseOptions: { modelAssetPath: modelPath, delegate: "CPU" },
+                ...baseCfg
+            });
+        }
     }
 
     async function initFaceDetector() {
         updateFaceBlurUI();
 
-        // 1) Primär: MediaPipe FaceDetection Full-Range (model: 'full', stabil bis 2–5 m Entfernung)
-        try {
-            if (typeof window.FaceDetection !== "function") {
-                await loadExternalScript("https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js");
-            }
-            if (typeof window.FaceDetection === "function") {
-                const fd = new window.FaceDetection({
-                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
-                });
-                fd.setOptions({
-                    model: "full",
-                    minDetectionConfidence: MIN_DETECTION_CONFIDENCE
-                });
-                fd.onResults((results) => {
-                    const ts = performance.now();
-                    const detections = (results && results.detections) ? results.detections : [];
-                    const ovals = detections
-                        .filter(d => d.boundingBox)
-                        .map(d => {
-                            const bb = d.boundingBox;
-                            const w = bb.width * lastCanvasW;
-                            const h = bb.height * lastCanvasH;
-                            const x = (bb.xCenter * lastCanvasW) - w / 2;
-                            const y = (bb.yCenter * lastCanvasH) - h / 2;
-                            return expandFaceBoxToHeadOval(x, y, w, h);
-                        });
-                    updateTrackedHeads(ovals, ts);
-                });
-                await fd.initialize();
-                legacyFullRangeDetector = fd;
-                faceDetectorMode = "mediapipe_full";
-                updateFaceBlurUI();
-                return;
-            }
-        } catch (fullErr) {
-            console.warn("MediaPipe Full-Range FaceDetection nicht verfügbar (nutze Tasks-Fallback):", fullErr);
-        }
-
-        // 2) Sekundär: MediaPipe Tasks Vision FaceDetector mit niedrigem Schwellenwert (0.25)
+        // 1) Primär: Hybrid-Detektor über @mediapipe/tasks-vision (PoseLandmarker Lite + FaceDetector)
         try {
             const visionModule = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs");
-            const { FilesetResolver, FaceDetector } = visionModule;
+            const { FilesetResolver, PoseLandmarker, FaceDetector } = visionModule;
             const vision = await FilesetResolver.forVisionTasks(
                 "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
             );
-            mediaPipeFaceDetector = await FaceDetector.createFromOptions(vision, {
-                baseOptions: {
-                    modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
-                },
-                runningMode: "VIDEO",
-                minDetectionConfidence: MIN_DETECTION_CONFIDENCE
-            });
-            faceDetectorMode = "mediapipe_short";
-            updateFaceBlurUI();
-            return;
+
+            const [poseResult, faceResult] = await Promise.allSettled([
+                createPoseLandmarkerSafe(vision, PoseLandmarker),
+                FaceDetector.createFromOptions(vision, {
+                    baseOptions: {
+                        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
+                    },
+                    runningMode: "VIDEO",
+                    minDetectionConfidence: MIN_DETECTION_CONFIDENCE
+                })
+            ]);
+
+            if (poseResult.status === "fulfilled") {
+                poseLandmarker = poseResult.value;
+            } else {
+                console.warn("PoseLandmarker konnte nicht geladen werden:", poseResult.reason);
+            }
+
+            if (faceResult.status === "fulfilled") {
+                faceDetector = faceResult.value;
+            } else {
+                console.warn("FaceDetector konnte nicht geladen werden:", faceResult.reason);
+            }
+
+            if (poseLandmarker && faceDetector) {
+                faceDetectorMode = "hybrid";
+                updateFaceBlurUI();
+                return;
+            } else if (poseLandmarker) {
+                faceDetectorMode = "pose";
+                updateFaceBlurUI();
+                return;
+            } else if (faceDetector) {
+                faceDetectorMode = "face";
+                updateFaceBlurUI();
+                return;
+            }
         } catch (mpErr) {
-            console.warn("MediaPipe Tasks FaceDetector nicht verfügbar (nutze Browser-Fallback):", mpErr);
+            console.warn("MediaPipe Tasks Vision nicht verfügbar (nutze Browser-Fallback):", mpErr);
         }
 
-        // 3) Tertiär: Native Browser FaceDetector API (falls unterstützt)
+        // 2) Sekundär: Native Browser FaceDetector API (falls unterstützt)
         try {
             if (typeof window.FaceDetector === "function") {
                 nativeFaceDetector = new window.FaceDetector({ fastMode: false, maxDetectedFaces: 6 });
@@ -1372,44 +1452,58 @@
             console.warn("Native FaceDetector API nicht verfügbar:", natErr);
         }
 
-        // 4) Sicherer Offline-Fallback ohne Blockierung der Aufnahme
+        // 3) Sicherer Offline-Fallback ohne Blockierung der Aufnahme
         faceDetectorMode = "fallback";
         updateFaceBlurUI();
     }
 
     function runFaceDetectionStep(nowMs, canvasW, canvasH) {
-        lastCanvasW = canvasW;
-        lastCanvasH = canvasH;
-
         if (!faceBlurToggle || !faceBlurToggle.checked) return;
         if (isDetectingFace || (nowMs - lastDetectionRunAt) < FACE_DETECT_INTERVAL_MS) return;
         if (!preview || preview.readyState < 2 || !preview.videoWidth || !preview.videoHeight) return;
 
         lastDetectionRunAt = nowMs;
 
-        if (faceDetectorMode === "mediapipe_full" && legacyFullRangeDetector) {
-            isDetectingFace = true;
-            legacyFullRangeDetector.send({ image: preview })
-                .catch(() => {})
-                .finally(() => { isDetectingFace = false; });
-        } else if (faceDetectorMode === "mediapipe_short" && mediaPipeFaceDetector) {
-            try {
-                const res = mediaPipeFaceDetector.detectForVideo(preview, Math.floor(nowMs));
-                const detections = (res && res.detections) ? res.detections : [];
-                const scaleX = canvasW / preview.videoWidth;
-                const scaleY = canvasH / preview.videoHeight;
-                const ovals = detections
-                    .filter(d => d.boundingBox)
-                    .map(d => expandFaceBoxToHeadOval(
-                        d.boundingBox.originX * scaleX,
-                        d.boundingBox.originY * scaleY,
-                        d.boundingBox.width * scaleX,
-                        d.boundingBox.height * scaleY
-                    ));
-                updateTrackedHeads(ovals, nowMs);
-            } catch (err) {
-                // Kein Abbruch des Render-Loops bei einzelnen Frame-Fehlern
+        if (faceDetectorMode === "hybrid" || faceDetectorMode === "pose" || faceDetectorMode === "face") {
+            const poseCapsules = [];
+            const faceCapsules = [];
+            const tsInt = Math.floor(nowMs);
+
+            if (poseLandmarker) {
+                try {
+                    const poseRes = poseLandmarker.detectForVideo(preview, tsInt);
+                    const allPoses = (poseRes && poseRes.landmarks) ? poseRes.landmarks : [];
+                    for (const lm of allPoses) {
+                        const cap = computeHeadCapsuleFromPose(lm, canvasW, canvasH);
+                        if (cap) poseCapsules.push(cap);
+                    }
+                } catch (err) {
+                    // Einzelne Frame-Fehler abfangen
+                }
             }
+
+            if (faceDetector) {
+                try {
+                    const faceRes = faceDetector.detectForVideo(preview, tsInt);
+                    const detections = (faceRes && faceRes.detections) ? faceRes.detections : [];
+                    const scaleX = canvasW / preview.videoWidth;
+                    const scaleY = canvasH / preview.videoHeight;
+                    for (const d of detections) {
+                        if (!d.boundingBox) continue;
+                        faceCapsules.push(expandFaceBoxToCapsule(
+                            d.boundingBox.originX * scaleX,
+                            d.boundingBox.originY * scaleY,
+                            d.boundingBox.width * scaleX,
+                            d.boundingBox.height * scaleY
+                        ));
+                    }
+                } catch (err) {
+                    // Einzelne Frame-Fehler abfangen
+                }
+            }
+
+            const combined = mergePoseAndFaceCapsules(poseCapsules, faceCapsules);
+            updateTrackedHeads(combined, nowMs);
         } else if (faceDetectorMode === "native" && nativeFaceDetector) {
             isDetectingFace = true;
             nativeFaceDetector.detect(preview)
@@ -1417,23 +1511,38 @@
                     const ts = performance.now();
                     const scaleX = canvasW / preview.videoWidth;
                     const scaleY = canvasH / preview.videoHeight;
-                    const ovals = (faces || []).map(f => expandFaceBoxToHeadOval(
+                    const caps = (faces || []).map(f => expandFaceBoxToCapsule(
                         f.boundingBox.x * scaleX,
                         f.boundingBox.y * scaleY,
                         f.boundingBox.width * scaleX,
                         f.boundingBox.height * scaleY
                     ));
-                    updateTrackedHeads(ovals, ts);
+                    updateTrackedHeads(caps, ts);
                 })
                 .catch(() => {})
                 .finally(() => { isDetectingFace = false; });
         }
     }
 
+    function drawRoundedCapsulePath(c, x, y, w, h, radius) {
+        const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.lineTo(x + w - r, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + r);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, y + r);
+        c.quadraticCurveTo(x, y, x + r, y);
+        c.closePath();
+    }
+
     function applyFaceBlurToCanvas(targetCtx, width, height, nowMs) {
         if (!faceBlurToggle || !faceBlurToggle.checked) return;
 
-        // Abgelaufene Köpfe nach Grace-Period entfernen
+        // Abgelaufene Kopfzonen nach 1000 ms Grace-Period entfernen
         if (trackedHeads.length) {
             trackedHeads = trackedHeads.filter(h => (nowMs - h.lastSeen) <= FACE_HOLD_MS);
         }
@@ -1444,78 +1553,32 @@
             pixelMaskCanvas.width = PIXELATE_GRID_SIZE;
             pixelMaskCanvas.height = PIXELATE_GRID_SIZE;
         }
-        if (!featherMaskCanvas) {
-            featherMaskCanvas = document.createElement("canvas");
-        }
-
         const pixelCtx = pixelMaskCanvas.getContext("2d");
-        const featherCtx = featherMaskCanvas.getContext("2d");
-        const supportsFilter = typeof featherCtx.filter === "string";
-        const edgePad = 18;
 
         for (const head of trackedHeads) {
-            const bx = Math.max(0, Math.floor(head.cx - head.rx - edgePad));
-            const by = Math.max(0, Math.floor(head.cy - head.ry - edgePad));
-            const bw = Math.min(width - bx, Math.ceil((head.rx + edgePad) * 2));
-            const bh = Math.min(height - by, Math.ceil((head.ry + edgePad) * 2));
+            const bx = Math.max(0, Math.floor(head.cx - head.w / 2));
+            const by = Math.max(0, Math.floor(head.cy - head.h / 2));
+            const bw = Math.min(width - bx, Math.ceil(head.w));
+            const bh = Math.min(height - by, Math.ceil(head.h));
             if (bw <= 4 || bh <= 4) continue;
 
-            // Schritt A: Starke Pixelierung auf ~14x14 px (zerstört sämtliche Gesichtszüge)
+            // 1) Ausschnitt stark auf ~10x10 Pixel verkleinern (100 % blickdichte grobe Mosaik-Blöcke)
             pixelCtx.clearRect(0, 0, PIXELATE_GRID_SIZE, PIXELATE_GRID_SIZE);
             pixelCtx.imageSmoothingEnabled = true;
             pixelCtx.drawImage(previewCanvas, bx, by, bw, bh, 0, 0, PIXELATE_GRID_SIZE, PIXELATE_GRID_SIZE);
 
-            // Schritt B: Pixelierung + starker blur(28px) auf Offscreen-Canvas mit weicher Oval-Maske
-            if (featherMaskCanvas.width !== bw || featherMaskCanvas.height !== bh) {
-                featherMaskCanvas.width = bw;
-                featherMaskCanvas.height = bh;
-            }
-            featherCtx.save();
-            featherCtx.globalCompositeOperation = "source-over";
-            featherCtx.filter = "none";
-            featherCtx.clearRect(0, 0, bw, bh);
-
-            // 1) Blickdichte Mosaik-Basis ohne transparente Ränder
-            featherCtx.imageSmoothingEnabled = false;
-            featherCtx.drawImage(pixelMaskCanvas, 0, 0, PIXELATE_GRID_SIZE, PIXELATE_GRID_SIZE, 0, 0, bw, bh);
-
-            // 2) Zusätzlicher starker Gauß-Weichzeichner (blur 28px) über das Mosaik
-            if (supportsFilter) {
-                featherCtx.filter = "blur(28px)";
-                featherCtx.drawImage(
-                    pixelMaskCanvas,
-                    0, 0, PIXELATE_GRID_SIZE, PIXELATE_GRID_SIZE,
-                    -20, -20, bw + 40, bh + 40
-                );
-                featherCtx.filter = "none";
-            }
-
-            // 3) Ovale Alpha-Maske mit weichen Rändern (innen 100 % blickdicht, Rand sanft auslaufend)
-            const localCx = head.cx - bx;
-            const localCy = head.cy - by;
-            const maxR = Math.max(head.rx, head.ry, 1);
-            const scaleX = head.rx / maxR;
-            const scaleY = head.ry / maxR;
-
-            featherCtx.globalCompositeOperation = "destination-in";
-            featherCtx.save();
-            featherCtx.translate(localCx, localCy);
-            featherCtx.scale(scaleX, scaleY);
-            const grad = featherCtx.createRadialGradient(0, 0, maxR * 0.68, 0, 0, maxR);
-            grad.addColorStop(0, "rgba(0, 0, 0, 1)");
-            grad.addColorStop(0.75, "rgba(0, 0, 0, 1)");
-            grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-            featherCtx.fillStyle = grad;
-            featherCtx.beginPath();
-            featherCtx.arc(0, 0, maxR, 0, Math.PI * 2);
-            featherCtx.fill();
-            featherCtx.restore();
-            featherCtx.restore();
-
-            // Schritt C: Nur den weichen Vollkopf-Maskenbereich auf das scharfe Hauptbild legen
+            // 2) Harte, vollständig undurchsichtige abgerundete Kapsel (ohne halbtransparente Ränder)
             targetCtx.save();
+            drawRoundedCapsulePath(targetCtx, bx, by, bw, bh, Math.min(bw, bh) * 0.32);
+            targetCtx.clip();
             targetCtx.filter = "none";
-            targetCtx.drawImage(featherMaskCanvas, bx, by);
+            targetCtx.imageSmoothingEnabled = false;
+            targetCtx.drawImage(
+                pixelMaskCanvas,
+                0, 0, PIXELATE_GRID_SIZE, PIXELATE_GRID_SIZE,
+                bx, by, bw, bh
+            );
+            targetCtx.imageSmoothingEnabled = true;
             targetCtx.restore();
         }
     }
@@ -1542,11 +1605,11 @@
                 const w = previewCanvas.width;
                 const h = previewCanvas.height;
 
-                // 1) Scharfes Originalbild (Hände, Ware, Barcodes bleiben gestochen scharf)
+                // 1) Scharfes Originalbild (Hände, Paket & Versandetikett bleiben 100 % scharf)
                 previewCtx.filter = "none";
                 previewCtx.drawImage(preview, 0, 0, w, h);
 
-                // 2) Full-Range Gesichtserkennung + dichte Vollkopf-Maske (Pixelierung + blur 28px)
+                // 2) Hybrid-Erkennung (Pose + Gesicht) & blickdichte Mosaik-Kapseln über allen Köpfen
                 runFaceDetectionStep(nowMs, w, h);
                 applyFaceBlurToCanvas(previewCtx, w, h, nowMs);
             }
