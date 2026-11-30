@@ -40,6 +40,7 @@
 - Сценарий **«Retouren-Check»** (`/inspection?mode=retoure&tracking_id=...` + `/api/upload-retoure`): фиксация вскрытия возвратной посылки на складе продавца (1 видео отправки + 1 видео возврата) и связка **«Versand → Retoure»** в `/report/...` с DSGVO-маскированием `customer_ref`.
 - Мгновенный поиск в кабинете (`/app`) по имени покупателя / номеру заказа, трек-номеру, дате и статусу возврата + кнопка `Retoure dokumentieren` / бейдж `Retoure geprüft`.
 - Автоудаление видео в Cloudflare R2 через 180 дней (максимальный срок PayPal Käuferschutz) с проверкой срока и корректной DSGVO-плашкой в `/report/...`.
+- Приватность DSGVO в браузере: запись строго без звука (`audio: false`), автоматическое локальное размытие лиц/головы на `<canvas>` через MediaPipe Face Detection (с безопасным fallback) до кодирования `MediaRecorder` (`videoBitsPerSecond: 750000`), принудительные немецкие подсказки HTML5-валидации во всех формах и актуальные `datenschutz.html` / `impressum.html` (Stand: November 2026).
 - Сброс пароля через Resend, блокировка одноразовых email-доменов, rate limiting и защита форм от повторной отправки.
 
 ## 6. План дальнейшей разработки (выполнять строго по порядку)
@@ -59,10 +60,11 @@
 - В `dashboard.html` добавлены мгновенный JS-поиск и кнопка **«Retoure dokumentieren»** / бейдж **«Retoure geprüft»**.
 - В `report.html` выводятся DSGVO-маскированный `customer_ref` и хронологическая связка **«Versand → Retoure»** с независимым 180-дневным контролем хранения для обоих видео.
 
-### Шаг 4. Приватность DSGVO в браузере и проверка юр. блока
-- Принудительно отключить запись звука (`audio: false` в `getUserMedia`).
-- Добавить автоматическое размытие лиц/головы на `canvas` в браузере до кодирования видео и отправки в R2.
-- Проверить соответствие `datenschutz.html` и `impressum.html` актуальному стеку (Render, Neon, Cloudflare R2 со сроком хранения 180 дней, Resend).
+### Шаг 4. Приватность DSGVO в браузере и проверка юр. блока — ✅ Выполнено
+- Запись строго без звука (`audio: false` в `getUserMedia`) и битрейт `videoBitsPerSecond: 750000`.
+- Добавлено автоматическое размытие лиц/головы на промежуточном `<canvas>` в браузере (MediaPipe Face Detection через CDN + нативный/офлайн fallback, переключатель «DSGVO-Gesichtsschutz aktiv» включён по умолчанию) до кодирования `MediaRecorder` и отправки в R2.
+- Добавлены принудительные немецкие подсказки HTML5-валидации (`oninvalid` / `oninput`) для всех `required` и `type="email"` полей в `templates/`.
+- Актуализированы `datenschutz.html` и `impressum.html` (Stand: November 2026, модель только для продавца, 180-Tage-Aufbewahrungsfrist gemäß Art. 6 Abs. 1 lit. f DSGVO, без звука, локальное размытие лиц, Auftragsverarbeiter: Render, Neon PostgreSQL, Cloudflare R2, Resend; § 5 DDG).
 
 ### Шаг 5. Монетизация, лимиты и AI Vision Pro (после Шагов 1–4)
 - Счётчик проверок в `dashboard.html` и оплата подписок (`Free / Pro / Enterprise`) через Stripe Checkout + Webhook.

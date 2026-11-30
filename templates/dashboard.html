@@ -221,11 +221,11 @@
                 <form action="/api/dispute" method="POST" class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl space-y-4">
                     <div>
                         <label class="block text-sm font-medium text-slate-300 mb-1">Sendungs- oder Auftragsnummer</label>
-                        <input type="text" name="tracking_id" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. 00340434161094042557">
+                        <input type="text" name="tracking_id" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. 00340434161094042557">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-slate-300 mb-1">Beschreibung / Fallnummer</label>
-                        <textarea name="description" rows="3" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. PayPal-Fall #PP-..., Käufer behauptet leeres Paket / abweichende Rücksendung..."></textarea>
+                        <textarea name="description" rows="3" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. PayPal-Fall #PP-..., Käufer behauptet leeres Paket / abweichende Rücksendung..."></textarea>
                     </div>
                     <button type="submit" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-medium py-2.5 rounded-lg transition cursor-pointer">Streitfall-Notiz speichern</button>
                 </form>

@@ -38,7 +38,7 @@
         <form id="form-login" action="/login" method="POST" onsubmit="return lockSubmit(this, 'Anmeldung läuft...')" class="space-y-4">
             <div>
                 <label class="block text-sm font-medium text-slate-300 mb-1">E-Mail-Adresse</label>
-                <input type="email" name="email" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="name@beispiel.de">
+                <input type="email" name="email" required oninvalid="this.setCustomValidity('Bitte geben Sie eine gültige E-Mail-Adresse ein.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="name@beispiel.de">
             </div>
             <div>
                 <div class="flex items-center justify-between mb-1">
@@ -46,7 +46,7 @@
                     <a href="/forgot-password" class="text-xs text-indigo-400 hover:text-indigo-300 transition">Passwort vergessen?</a>
                 </div>
                 <div class="relative">
-                    <input id="login-password" type="password" name="password" required class="w-full px-4 py-2 pr-11 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="••••••••">
+                    <input id="login-password" type="password" name="password" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 pr-11 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="••••••••">
                     <button type="button" onclick="togglePassword('login-password', this)" aria-label="Passwort anzeigen" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-200 transition">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-7.5 9.75-7.5S21.75 12 21.75 12s-3.75 7.5-9.75 7.5S2.25 12 2.25 12z"/>
@@ -64,12 +64,12 @@
         <form id="form-register" action="/register" method="POST" onsubmit="return lockSubmit(this, 'Konto wird erstellt...')" class="space-y-4 hidden">
             <div>
                 <label class="block text-sm font-medium text-slate-300 mb-1">E-Mail-Adresse</label>
-                <input type="email" name="email" required class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="name@beispiel.de">
+                <input type="email" name="email" required oninvalid="this.setCustomValidity('Bitte geben Sie eine gültige E-Mail-Adresse ein.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="name@beispiel.de">
             </div>
             <div>
                 <label class="block text-sm font-medium text-slate-300 mb-1">Passwort erstellen (min. 6 Zeichen)</label>
                 <div class="relative">
-                    <input id="register-password" type="password" name="password" minlength="6" required class="w-full px-4 py-2 pr-11 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="••••••••">
+                    <input id="register-password" type="password" name="password" minlength="6" required oninvalid="this.setCustomValidity(this.validity.tooShort ? 'Bitte geben Sie mindestens 6 Zeichen ein.' : 'Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 pr-11 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-indigo-500 text-white" placeholder="••••••••">
                     <button type="button" onclick="togglePassword('register-password', this)" aria-label="Passwort anzeigen" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-200 transition">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-7.5 9.75-7.5S21.75 12 21.75 12s-3.75 7.5-9.75 7.5S2.25 12 2.25 12z"/>

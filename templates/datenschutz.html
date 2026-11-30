@@ -43,7 +43,7 @@
         }
         .btn-back:hover { background: #475569; }
         .content {
-            max-width: 820px; margin: 36px auto; padding: 32px;
+            max-width: 840px; margin: 36px auto; padding: 32px;
             background: var(--card-bg); border: 1px solid #334155;
             border-radius: 16px; line-height: 1.65;
             box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
@@ -77,11 +77,18 @@
         }
         p, li { color: var(--subtext); font-size: 0.95rem; }
         ul { padding-left: 20px; }
-        li { margin-bottom: 6px; }
+        li { margin-bottom: 8px; }
         strong { color: #e2e8f0; }
         .info-box {
             background: #0f172a;
             border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin: 14px 0;
+        }
+        .highlight-box {
+            background: rgba(34, 197, 94, 0.08);
+            border: 1px solid rgba(34, 197, 94, 0.35);
             border-radius: 10px;
             padding: 14px 18px;
             margin: 14px 0;
@@ -96,7 +103,7 @@
 </head>
 <body>
 
-    <nav class="navbar">
+    <nav class="navbar" translate="no">
         <div class="logo-group">
             <span class="ppi-badge">PPI</span>
             <h1 class="logo-text"><a href="/">PackProof Inspection</a></h1>
@@ -104,7 +111,7 @@
         <a href="/" class="btn-back">← Zurück zur Startseite</a>
     </nav>
 
-    <main class="content">
+    <main class="content" translate="no">
         <div class="doc-header">
             <h1>Datenschutzerklärung</h1>
             <span class="meta-badge">DSGVO-konform • Stand: November 2026</span>
@@ -112,9 +119,13 @@
 
         <h2>1. Datenschutz auf einen Blick</h2>
         <p>
-            Die folgenden Hinweise geben einen strukturierten Überblick darüber, was mit Ihren personenbezogenen Daten passiert,
-            wenn Sie die Plattform <strong>PackProof Inspection</strong> besuchen oder unsere Dienste zur visuellen Verpackungs- und Auspackdokumentation nutzen.
-            Personenbezogene Daten sind alle Daten, mit denen Sie persönlich identifiziert werden können.
+            Diese Datenschutzerklärung informiert Sie über Art, Umfang und Zweck der Verarbeitung personenbezogener Daten
+            bei der Nutzung der Plattform <strong>PackProof Inspection (PPI)</strong> unter
+            <strong>https://packproofinspection.com</strong>.
+            PackProof Inspection ist ein spezialisierter B2B-Dienst für <strong>Online-Händler und Verkäufer</strong> zur
+            kryptografisch gesicherten Videodokumentation des eigenen Verpackungsprozesses (Warenausgang) sowie der
+            Retouren-Eingangsprüfung im eigenen Lager (<strong>Retouren-Check</strong>).
+            Es finden <strong>keine Videoaufnahmen durch Käufer oder Endkunden</strong> statt.
         </p>
 
         <h2>2. Verantwortliche Stelle</h2>
@@ -123,50 +134,130 @@
                 <strong>Yevhenii Banko</strong><br>
                 PackProof Inspection<br>
                 Munkerstraße 15, 95445 Bayreuth, Deutschland<br>
-                E-Mail: <a href="mailto:support@packproof.de" style="color:var(--accent); text-decoration:none;">support@packproof.de</a>
+                Telefon: +49 170 1130805<br>
+                E-Mail: <a href="mailto:support@packproof.de" style="color:var(--accent); text-decoration:none;">support@packproof.de</a><br>
+                Web: <a href="https://packproofinspection.com" style="color:var(--accent); text-decoration:none;">https://packproofinspection.com</a>
             </p>
         </div>
 
-        <h2>3. Welche Daten wir verarbeiten und zu welchem Zweck</h2>
+        <h2>3. Verarbeitete Datenarten, Zwecke &amp; Rechtsgrundlagen</h2>
         <ul>
-            <li><strong>Registrierungs- und Kontodaten:</strong> E-Mail-Adresse, verschlüsseltes Passwort (Hash) sowie Tarifstatus zur Bereitstellung Ihres Nutzerkontos (Art. 6 Abs. 1 lit. b DSGVO).</li>
-            <li><strong>Inspektions- und Videodaten (Packing & Unboxing):</strong> Sendungsnummern (Tracking-IDs), Sicherheits-PINs, aufgezeichnete Videodateien sowie zugehörige kryptografische <strong>SHA-256 Prüfsummen</strong> und Zeitstempel zur fälschungssicheren Beweissicherung und Streitfallklärung (Art. 6 Abs. 1 lit. b und lit. f DSGVO).</li>
-            <li><strong>Technische Zugriffsdaten (Server-Logs):</strong> Browsertyp, Betriebssystem, Referrer-URL, Uhrzeit der Serveranfrage und gekürzte IP-Adresse zur Gewährleistung von Systemsicherheit, Missbrauchsschutz und Stabilität (Art. 6 Abs. 1 lit. f DSGVO).</li>
+            <li>
+                <strong>Registrierungs- und Kontodaten:</strong> E-Mail-Adresse, kryptografisch gehashtes Passwort (bcrypt),
+                Tarifstatus und Anmelde-Sitzungsdaten zur Vertragserfüllung und Kontoverwaltung
+                (<strong>Art. 6 Abs. 1 lit. b DSGVO</strong>).
+            </li>
+            <li>
+                <strong>Versand-, Retouren- und Zertifikatsdaten (Verkäufernachweis):</strong> Sendungsnummern (Tracking-IDs)
+                bzw. Auftragsnummern, optionale Kunden-/Bestellreferenzen (z. B. zur internen Suche im Verkäufer-Dashboard;
+                auf öffentlich abrufbaren Zertifikaten <code>/report/...</code> werden personenbezogene Namen automatisch
+                <strong>DSGVO-konform gekürzt bzw. maskiert</strong>), Verpackungs- und Retourenvideos des Verkäufers,
+                serverseitige Zeitstempel sowie kryptografische <strong>SHA-256-Prüfwerte</strong>.
+                Zweck ist die fälschungssichere Beweissicherung und Abwehr unberechtigter Rückbuchungen, Streitfälle und
+                Transportschäden bei Zahlungsdienstleistern und Marktplätzen (PayPal, eBay, Kleinanzeigen, Klarna, DHL, Hermes)
+                auf Grundlage von <strong>Art. 6 Abs. 1 lit. b DSGVO</strong> sowie unseres und des berechtigten Interesses
+                der Händler an einer effektiven Rechtsverteidigung (<strong>Art. 6 Abs. 1 lit. f DSGVO</strong>).
+            </li>
+            <li>
+                <strong>Technische Zugriffsdaten (Server-Logs &amp; Missbrauchsschutz):</strong> IP-Adresse (zur
+                Ratenbegrenzung / Rate-Limiting gegen Missbrauch), Zeitstempel, Browsertyp und Statuscodes zur Gewährleistung
+                von Systemsicherheit und Stabilität (<strong>Art. 6 Abs. 1 lit. f DSGVO</strong>).
+            </li>
         </ul>
 
-        <h2>4. Kamerazugriff & Lokale Zwischenspeicherung (IndexedDB)</h2>
+        <h2>4. Datensparsamkeit bei der Videoaufnahme (Privacy by Design)</h2>
+        <div class="highlight-box">
+            <ul style="margin:0;">
+                <li>
+                    <strong>Strikte Aufnahme ohne Ton (kein Mikrofonzugriff):</strong> Die Browser-Anwendung fordert
+                    technisch ausschließlich das Videosignal an (<code>audio: false</code>). Es werden zu keinem Zeitpunkt
+                    Sprache, Umgebungsgeräusche oder sonstige Audiodaten aufgezeichnet.
+                </li>
+                <li>
+                    <strong>Lokales Gesichts-Blurring im Browser vor dem Upload:</strong> Der Kamerastream wird vor der
+                    Videokodierung lokal auf dem Endgerät des Verkäufers über ein HTML5-<code>&lt;canvas&gt;</code> verarbeitet.
+                    Der standardmäßig aktivierte <strong>DSGVO-Gesichtsschutz</strong> erkennt Gesichter bzw. Kopfbereiche
+                    lokal im Browser und zeichnet diese unkenntlich, bevor die Videodatei erzeugt und übertragen wird.
+                    Hände, Ware und Versandetiketten bleiben dabei klar erkennbar.
+                </li>
+                <li>
+                    <strong>Temporäre lokale Zwischenspeicherung (IndexedDB):</strong> Zum Schutz vor Datenverlust bei
+                    WLAN- oder Netzabbrüchen im Lager wird die fertiggestellte Videodatei zusammen mit ihrem lokalen
+                    SHA-256-Prüfwert kurzzeitig im Browser-Speicher (<strong>IndexedDB</strong>) des Endgeräts gepuffert
+                    und nach erfolgreicher Übertragung und Versiegelung automatisch aus dem Browser gelöscht.
+                </li>
+            </ul>
+        </div>
+
+        <h2>5. Speicherdauer &amp; automatische Löschung nach 180 Tagen</h2>
         <p>
-            Für die Aufnahme von Verpackungs- und Auspackvideos greift die Web-Anwendung ausschließlich nach Ihrer ausdrücklichen Freigabe auf die Kamera (und beim Unboxing optional auf das Mikrofon) Ihres Endgeräts zu.
-            Um Datenverluste bei instabiler Internetverbindung zu verhindern, werden Videosegmente während der Aufnahme temporär im lokalen Browser-Speicher (<strong>IndexedDB</strong>) Ihres Geräts gepuffert und nach erfolgreicher Übertragung und Versiegelung automatisch gelöscht.
+            Aufgezeichnete Versand- und Retourenvideos unterliegen einer festgelegten
+            <strong>180-Tage-Aufbewahrungsfrist gemäß Art. 6 Abs. 1 lit. f DSGVO</strong> (Speicherbegrenzung nach
+            Art. 5 Abs. 1 lit. e DSGVO). Dieser Zeitraum orientiert sich an der maximalen Einspruchs- und
+            Konfliktfrist des <strong>PayPal-Käuferschutzes (180 Tage)</strong> sowie typischen Chargeback- und
+            Marktplatz-Streitfallfristen (eBay, Klarna, Paketdienste).
+        </p>
+        <p>
+            Nach Ablauf von <strong>180 Tagen</strong> werden die Videodateien durch eine automatisierte Lifecycle-Regel
+            im Objektspeicher (<strong>Cloudflare R2</strong>) unwiderruflich gelöscht. Das digitale Verpackungszertifikat
+            (Sendungs- bzw. Auftragsnummer, Server-Zeitstempel, kryptografischer SHA-256-Prüfwert und ggf. DSGVO-gekürzte
+            Referenz) bleibt als Integritätsnachweis erhalten, bis das Konto gelöscht wird oder keine gesetzlichen
+            Aufbewahrungspflichten bzw. Streitfallnachweise mehr bestehen.
         </p>
 
-        <h2>5. Speicherung, Versiegelung & Speicherdauer</h2>
+        <h2>6. Eingesetzte Auftragsverarbeiter &amp; Infrastruktur</h2>
         <p>
-            Hochgeladene Videonachweise werden unveränderlich (Write-Once-Read-Many) mit einem SHA-256 Fingerabdruck gespeichert, um Manipulationen im Rahmen der gesetzlichen Gewährleistungs- und Einspruchsfristen (insbesondere der <strong>14-Tage-Frist</strong> bei Reklamationen) auszuschließen.
-            Nach Abschluss der Abwicklung und Ablauf gesetzlicher Aufbewahrungs- bzw. Verjährungsfristen werden die Daten gelöscht, sofern keine offenen Streitfälle bestehen.
+            Zur technischen Bereitstellung der Plattform setzen wir sorgfältig ausgewählte Dienstleister als
+            Auftragsverarbeiter gemäß <strong>Art. 28 DSGVO</strong> ein:
+        </p>
+        <ul>
+            <li>
+                <strong>Render Services, Inc. (Render):</strong> Hosting und Ausführung der Webanwendung (FastAPI-Server)
+                sowie TLS-Terminierung.
+            </li>
+            <li>
+                <strong>Neon, Inc. (Neon PostgreSQL):</strong> Betrieb der verwalteten PostgreSQL-Datenbank zur Speicherung
+                von Kontodaten, Sendungsreferenzen, Zeitstempeln und SHA-256-Prüfwerten.
+            </li>
+            <li>
+                <strong>Cloudflare, Inc. (Cloudflare R2):</strong> Verschlüsselte Objektspeicherung und Auslieferung der
+                Verpackungs- und Retouren-Videodateien mit automatischer <strong>180-Tage-Löschregel (Lifecycle Rule)</strong>.
+            </li>
+            <li>
+                <strong>Resend, Inc. (Resend):</strong> Versand von transaktionalen System-E-Mails (z. B. Links zum
+                Zurücksetzen des Passworts über die Domain <code>packproofinspection.com</code>).
+            </li>
+        </ul>
+        <p>
+            Sofern Daten durch die genannten Infrastruktur-Anbieter außerhalb der Europäischen Union bzw. des EWR verarbeitet
+            werden, erfolgt dies auf Grundlage geeigneter Garantien gemäß <strong>Art. 44 ff. DSGVO</strong>
+            (insbesondere EU-Standardvertragsklauseln nach Art. 46 DSGVO bzw. Angemessenheitsbeschluss EU-US Data Privacy Framework).
         </p>
 
-        <h2>6. Ihre Rechte nach der DSGVO</h2>
+        <h2>7. Ihre Rechte nach der DSGVO</h2>
         <p>Sie haben im Rahmen der geltenden gesetzlichen Bestimmungen jederzeit das Recht auf:</p>
         <ul>
             <li><strong>Auskunft</strong> über Ihre bei uns gespeicherten personenbezogenen Daten (Art. 15 DSGVO),</li>
-            <li><strong>Berichtigung</strong> unrichtiger Daten (Art. 16 DSGVO),</li>
+            <li><strong>Berichtigung</strong> unrichtiger oder unvollständiger Daten (Art. 16 DSGVO),</li>
             <li><strong>Löschung</strong> Ihrer Daten, sofern keine vertraglichen oder gesetzlichen Aufbewahrungspflichten entgegenstehen (Art. 17 DSGVO),</li>
             <li><strong>Einschränkung der Verarbeitung</strong> (Art. 18 DSGVO) sowie <strong>Datenübertragbarkeit</strong> (Art. 20 DSGVO),</li>
-            <li><strong>Beschwerde</strong> bei einer zuständigen Datenschutz-Aufsichtsbehörde (z. B. Bayerisches Landesamt für Datenschutzaufsicht).</li>
+            <li><strong>Widerspruch</strong> gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO aus Gründen Ihrer besonderen Situation (Art. 21 DSGVO),</li>
+            <li><strong>Beschwerde</strong> bei einer zuständigen Datenschutz-Aufsichtsbehörde (z. B. Bayerisches Landesamt für Datenschutzaufsicht — BayLDA, Promenade 18, 91522 Ansbach).</li>
         </ul>
 
-        <h2>7. SSL- bzw. TLS-Verschlüsselung</h2>
+        <h2>8. SSL- bzw. TLS-Verschlüsselung</h2>
         <p>
-            Diese Seite nutzt aus Sicherheitsgründen und zum Schutz der Übertragung vertraulicher Inhalte (wie PIN-Codes, Login-Daten und Beweisvideos) eine moderne <strong>SSL- bzw. TLS-Verschlüsselung</strong>.
+            Diese Plattform nutzt aus Sicherheitsgründen und zum Schutz der Übertragung vertraulicher Inhalte (wie
+            Login-Daten, Zertifikats-Metadaten und Beweisvideos) durchgängig eine moderne
+            <strong>SSL- bzw. TLS-Verschlüsselung (HTTPS)</strong>.
         </p>
     </main>
 
-    <footer>
-        <div>© 2026 PackProof Inspection System. Alle Rechte vorbehalten.</div>
+    <footer translate="no">
+        <div>© 2026 PackProof Inspection (PPI). Alle Rechte vorbehalten.</div>
         <div style="margin-top: 8px;">
-            <a href="/impressum.html">Impressum</a> | 
-            <a href="/datenschutz.html">Datenschutzerklärung</a>
+            <a href="/impressum">Impressum</a> |
+            <a href="/datenschutz">Datenschutzerklärung</a>
         </div>
     </footer>
 

@@ -252,13 +252,65 @@
             overflow: hidden;
             border: 1px solid var(--border-color);
         }
-        video, canvas {
+        #preview {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none;
+        }
+        #previewCanvas {
             width: 100%;
             height: 100%;
             object-fit: cover;
             display: block;
+            background: #000;
         }
-        canvas { display: none; }
+        #recordCanvas { display: none; }
+
+        .privacy-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: rgba(34, 197, 94, 0.08);
+            border: 1px solid rgba(34, 197, 94, 0.35);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .privacy-bar.paused {
+            background: rgba(148, 163, 184, 0.08);
+            border-color: rgba(148, 163, 184, 0.35);
+        }
+        .privacy-bar.fallback {
+            background: rgba(245, 158, 11, 0.1);
+            border-color: rgba(245, 158, 11, 0.4);
+        }
+        .privacy-toggle-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #e2e8f0;
+            user-select: none;
+        }
+        .privacy-toggle-label input[type="checkbox"] {
+            width: 17px;
+            height: 17px;
+            accent-color: var(--ppi-green);
+            cursor: pointer;
+            margin: 0;
+        }
+        .privacy-status {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #86efac;
+        }
+        .privacy-bar.paused .privacy-status { color: #94a3b8; }
+        .privacy-bar.fallback .privacy-status { color: #fde68a; }
 
         .rec-overlay {
             position: absolute;
@@ -603,7 +655,17 @@
 
     <div class="input-group" {% if mode == 'retoure' %}style="display:none;"{% endif %}>
         <label id="trackingLabel" for="trackingId">Sendungsnummer (DHL, Hermes, DPD, GLS, UPS):</label>
-        <input type="text" id="trackingId" placeholder="z. B. 00340434161094042557" value="{{ prefill_tracking_id or '' }}" autocomplete="off" {% if mode == 'retoure' %}disabled{% endif %} required>
+        <input
+            type="text"
+            id="trackingId"
+            placeholder="z. B. 00340434161094042557"
+            value="{{ prefill_tracking_id or '' }}"
+            autocomplete="off"
+            {% if mode == 'retoure' %}disabled{% endif %}
+            required
+            oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')"
+            oninput="this.setCustomValidity('')"
+        >
         <label class="checkbox-row" for="isOrderId">
             <input type="checkbox" id="isOrderId" {% if mode == 'retoure' %}disabled{% endif %}>
             <span>Auftragsnummer / Bestell-ID (ohne Versanddienstleister-Format)</span>
@@ -638,13 +700,23 @@
         </div>
     </div>
 
+    <!-- DSGVO-Gesichtsschutz (lokale Verarbeitung im Browser vor der Kodierung) -->
+    <div id="privacyBar" class="privacy-bar">
+        <label class="privacy-toggle-label" for="faceBlurToggle">
+            <input type="checkbox" id="faceBlurToggle" checked {% if retoure_error or retoure_already_done %}disabled{% endif %}>
+            <span>🛡️ DSGVO-Gesichtsschutz aktiv</span>
+        </label>
+        <span id="faceBlurStatus" class="privacy-status">⏳ Initialisiere lokale Gesichtserkennung...</span>
+    </div>
+
     <div class="video-wrapper">
         <div id="recOverlay" class="rec-overlay">
             <div class="rec-dot"></div>
             <span id="recText">REC 00:00</span>
         </div>
-        <div class="tech-overlay">🔇 Ohne Ton (DSGVO) · 750 kbit/s</div>
+        <div id="techOverlay" class="tech-overlay">🔇 Ohne Ton (DSGVO) · 🛡️ Gesichtsschutz · 750 kbit/s</div>
         <video id="preview" autoplay muted playsinline></video>
+        <canvas id="previewCanvas"></canvas>
         <canvas id="recordCanvas"></canvas>
     </div>
 
@@ -752,8 +824,14 @@
     const RETOURE_ERROR = rootEl?.dataset.retoureError || "";
 
     const preview = document.getElementById('preview');
+    const previewCanvas = document.getElementById('previewCanvas');
+    const previewCtx = previewCanvas.getContext('2d');
     const recordCanvas = document.getElementById('recordCanvas');
     const ctx = recordCanvas.getContext('2d');
+    const privacyBar = document.getElementById('privacyBar');
+    const faceBlurToggle = document.getElementById('faceBlurToggle');
+    const faceBlurStatus = document.getElementById('faceBlurStatus');
+    const techOverlay = document.getElementById('techOverlay');
     const recordBtn = document.getElementById('recordBtn');
     const statusMsg = document.getElementById('statusMsg');
     const trackingInput = document.getElementById('trackingId');
@@ -1066,8 +1144,237 @@
     });
 
     // ==========================================
-    // 4. Kamera-Initialisierung (zwingend audio: false)
+    // 4. Kamera-Initialisierung (audio: false) & DSGVO-Gesichtsschutz (Canvas)
     // ==========================================
+    const FACE_DETECT_INTERVAL_MS = 140;
+    const FACE_HOLD_MS = 450;
+
+    let mediaPipeFaceDetector = null;
+    let nativeFaceDetector = null;
+    let faceDetectorMode = "loading"; // loading | mediapipe | native | fallback
+    let detectedFaces = [];
+    let lastFaceDetectedAt = 0;
+    let lastDetectionRunAt = 0;
+    let isDetectingFace = false;
+    let canvasRenderStarted = false;
+    let offscreenMaskCanvas = null;
+
+    function updateFaceBlurUI() {
+        const enabled = faceBlurToggle ? faceBlurToggle.checked : false;
+        if (!privacyBar || !faceBlurStatus) return;
+
+        if (!enabled) {
+            privacyBar.className = "privacy-bar paused";
+            faceBlurStatus.textContent = "⏸️ Deaktiviert (bitte nur Packtisch filmen)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 750 kbit/s";
+            return;
+        }
+
+        if (faceDetectorMode === "mediapipe") {
+            privacyBar.className = "privacy-bar";
+            faceBlurStatus.textContent = "✅ Aktiv (MediaPipe · lokal im Browser)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Gesichtsschutz · 750 kbit/s";
+        } else if (faceDetectorMode === "native") {
+            privacyBar.className = "privacy-bar";
+            faceBlurStatus.textContent = "✅ Aktiv (Browser-API · lokal)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Gesichtsschutz · 750 kbit/s";
+        } else if (faceDetectorMode === "fallback") {
+            privacyBar.className = "privacy-bar fallback";
+            faceBlurStatus.textContent = "⚠️ Offline-Fallback (KI nicht ladbar — Packtisch filmen)";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 750 kbit/s";
+        } else {
+            privacyBar.className = "privacy-bar";
+            faceBlurStatus.textContent = "⏳ Initialisiere lokale Gesichtserkennung...";
+            if (techOverlay) techOverlay.textContent = "🔇 Ohne Ton (DSGVO) · 🛡️ Gesichtsschutz · 750 kbit/s";
+        }
+    }
+
+    if (faceBlurToggle) {
+        faceBlurToggle.addEventListener("change", () => {
+            if (!faceBlurToggle.checked) {
+                detectedFaces = [];
+            }
+            updateFaceBlurUI();
+        });
+    }
+
+    async function initFaceDetector() {
+        updateFaceBlurUI();
+
+        // 1) Primär: leichtgewichtiges MediaPipe BlazeFace Short-Range (lokal via WASM)
+        try {
+            const visionModule = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs");
+            const { FilesetResolver, FaceDetector } = visionModule;
+            const vision = await FilesetResolver.forVisionTasks(
+                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+            );
+            mediaPipeFaceDetector = await FaceDetector.createFromOptions(vision, {
+                baseOptions: {
+                    modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
+                },
+                runningMode: "VIDEO",
+                minDetectionConfidence: 0.45
+            });
+            faceDetectorMode = "mediapipe";
+            updateFaceBlurUI();
+            return;
+        } catch (mpErr) {
+            console.warn("MediaPipe FaceDetector nicht verfügbar (nutze Fallback):", mpErr);
+        }
+
+        // 2) Sekundär: Native Browser FaceDetector API (falls unterstützt)
+        try {
+            if (typeof window.FaceDetector === "function") {
+                nativeFaceDetector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 4 });
+                faceDetectorMode = "native";
+                updateFaceBlurUI();
+                return;
+            }
+        } catch (natErr) {
+            console.warn("Native FaceDetector API nicht verfügbar:", natErr);
+        }
+
+        // 3) Sicherer Offline-Fallback ohne Blockierung der Aufnahme
+        faceDetectorMode = "fallback";
+        updateFaceBlurUI();
+    }
+
+    function runFaceDetectionStep(nowMs, canvasW, canvasH) {
+        if (!faceBlurToggle || !faceBlurToggle.checked) return;
+        if (isDetectingFace || (nowMs - lastDetectionRunAt) < FACE_DETECT_INTERVAL_MS) return;
+        if (!preview || preview.readyState < 2 || !preview.videoWidth || !preview.videoHeight) return;
+
+        lastDetectionRunAt = nowMs;
+
+        if (faceDetectorMode === "mediapipe" && mediaPipeFaceDetector) {
+            try {
+                const res = mediaPipeFaceDetector.detectForVideo(preview, Math.floor(nowMs));
+                const detections = (res && res.detections) ? res.detections : [];
+                if (detections.length > 0) {
+                    const scaleX = canvasW / preview.videoWidth;
+                    const scaleY = canvasH / preview.videoHeight;
+                    detectedFaces = detections
+                        .filter(d => d.boundingBox)
+                        .map(d => ({
+                            x: d.boundingBox.originX * scaleX,
+                            y: d.boundingBox.originY * scaleY,
+                            w: d.boundingBox.width * scaleX,
+                            h: d.boundingBox.height * scaleY
+                        }));
+                    lastFaceDetectedAt = nowMs;
+                } else if (nowMs - lastFaceDetectedAt > FACE_HOLD_MS) {
+                    detectedFaces = [];
+                }
+            } catch (err) {
+                // Kein Abbruch des Render-Loops bei einzelnen Frame-Fehlern
+            }
+        } else if (faceDetectorMode === "native" && nativeFaceDetector) {
+            isDetectingFace = true;
+            nativeFaceDetector.detect(preview)
+                .then(faces => {
+                    const ts = performance.now();
+                    if (faces && faces.length > 0) {
+                        const scaleX = canvasW / preview.videoWidth;
+                        const scaleY = canvasH / preview.videoHeight;
+                        detectedFaces = faces.map(f => ({
+                            x: f.boundingBox.x * scaleX,
+                            y: f.boundingBox.y * scaleY,
+                            w: f.boundingBox.width * scaleX,
+                            h: f.boundingBox.height * scaleY
+                        }));
+                        lastFaceDetectedAt = ts;
+                    } else if (ts - lastFaceDetectedAt > FACE_HOLD_MS) {
+                        detectedFaces = [];
+                    }
+                })
+                .catch(() => {})
+                .finally(() => { isDetectingFace = false; });
+        }
+    }
+
+    function applyFaceBlurToCanvas(targetCtx, width, height) {
+        if (!faceBlurToggle || !faceBlurToggle.checked || !detectedFaces.length) return;
+
+        const supportsFilter = typeof targetCtx.filter === "string";
+
+        for (const box of detectedFaces) {
+            const padX = box.w * 0.22;
+            const padTop = box.h * 0.35;
+            const padBottom = box.h * 0.18;
+
+            const rx = Math.max(16, (box.w + padX * 2) / 2);
+            const ry = Math.max(20, (box.h + padTop + padBottom) / 2);
+            const cx = box.x + box.w / 2;
+            const cy = box.y + (box.h - padTop + padBottom) / 2;
+
+            targetCtx.save();
+            targetCtx.beginPath();
+            targetCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+            targetCtx.clip();
+
+            if (supportsFilter) {
+                targetCtx.filter = "blur(22px)";
+                targetCtx.drawImage(preview, 0, 0, width, height);
+            } else {
+                // Pixelierungs-Fallback für Browser ohne CanvasRenderingContext2D.filter
+                if (!offscreenMaskCanvas) {
+                    offscreenMaskCanvas = document.createElement("canvas");
+                }
+                const bx = Math.max(0, Math.floor(cx - rx));
+                const by = Math.max(0, Math.floor(cy - ry));
+                const bw = Math.min(width - bx, Math.ceil(rx * 2));
+                const bh = Math.min(height - by, Math.ceil(ry * 2));
+                if (bw > 4 && bh > 4) {
+                    const smallW = Math.max(6, Math.floor(bw / 16));
+                    const smallH = Math.max(6, Math.floor(bh / 16));
+                    offscreenMaskCanvas.width = smallW;
+                    offscreenMaskCanvas.height = smallH;
+                    const octx = offscreenMaskCanvas.getContext("2d");
+                    octx.drawImage(previewCanvas, bx, by, bw, bh, 0, 0, smallW, smallH);
+                    targetCtx.imageSmoothingEnabled = false;
+                    targetCtx.drawImage(offscreenMaskCanvas, 0, 0, smallW, smallH, bx, by, bw, bh);
+                    targetCtx.imageSmoothingEnabled = true;
+                }
+            }
+            targetCtx.restore();
+        }
+    }
+
+    function syncCanvasDimensions() {
+        const vw = preview.videoWidth || 1280;
+        const vh = preview.videoHeight || 720;
+        const scale = Math.min(1, 1280 / Math.max(vw, 1));
+        const targetW = Math.max(320, Math.round(vw * scale));
+        const targetH = Math.max(240, Math.round(vh * scale));
+        if (previewCanvas.width !== targetW || previewCanvas.height !== targetH) {
+            previewCanvas.width = targetW;
+            previewCanvas.height = targetH;
+        }
+    }
+
+    function startCanvasPipeline() {
+        if (canvasRenderStarted) return;
+        canvasRenderStarted = true;
+
+        function renderFrame(nowMs) {
+            if (preview && preview.readyState >= 2 && preview.videoWidth > 0) {
+                syncCanvasDimensions();
+                const w = previewCanvas.width;
+                const h = previewCanvas.height;
+
+                // 1) Scharfes Originalbild (Hände, Ware, Barcodes bleiben gestochen scharf)
+                previewCtx.filter = "none";
+                previewCtx.drawImage(preview, 0, 0, w, h);
+
+                // 2) Lokale Gesichtserkennung + selektives Weichzeichnen nur über Gesicht/Kopf
+                runFaceDetectionStep(nowMs, w, h);
+                applyFaceBlurToCanvas(previewCtx, w, h);
+            }
+            requestAnimationFrame(renderFrame);
+        }
+        requestAnimationFrame(renderFrame);
+    }
+
     async function initCamera() {
         try {
             stream = await navigator.mediaDevices.getUserMedia({
@@ -1079,6 +1386,11 @@
                 audio: false
             });
             preview.srcObject = stream;
+            preview.onloadedmetadata = () => {
+                preview.play().catch(() => {});
+                syncCanvasDimensions();
+                startCanvasPipeline();
+            };
         } catch (err) {
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
@@ -1086,6 +1398,11 @@
                     audio: false
                 });
                 preview.srcObject = stream;
+                preview.onloadedmetadata = () => {
+                    preview.play().catch(() => {});
+                    syncCanvasDimensions();
+                    startCanvasPipeline();
+                };
             } catch (fallbackErr) {
                 showStatus("Kamera-Zugriff fehlgeschlagen: " + fallbackErr.message, "error");
             }
@@ -1230,27 +1547,29 @@
         recordedChunks = [];
         secondsRecorded = 0;
 
+        syncCanvasDimensions();
         const recorderOptions = createRecorderOptions();
         activeMimeType = recorderOptions.mimeType || "video/webm";
 
+        let captureSourceStream = null;
+        if (modeSelect.value === 'timelapse') {
+            recordCanvas.width = previewCanvas.width || 1280;
+            recordCanvas.height = previewCanvas.height || 720;
+            ctx.drawImage(previewCanvas, 0, 0, recordCanvas.width, recordCanvas.height);
+            lapseInterval = setInterval(() => {
+                ctx.drawImage(previewCanvas, 0, 0, recordCanvas.width, recordCanvas.height);
+            }, 500);
+            captureSourceStream = recordCanvas.captureStream(30);
+        } else {
+            // Immer über das verarbeitete Canvas (inkl. DSGVO-Gesichtsschutz, ohne Ton)
+            captureSourceStream = previewCanvas.captureStream(25);
+        }
+
         try {
-            if (modeSelect.value === 'timelapse') {
-                const videoTrack = stream.getVideoTracks()[0];
-                const settings = videoTrack ? videoTrack.getSettings() : {};
-                recordCanvas.width = settings.width || 1280;
-                recordCanvas.height = settings.height || 720;
-                ctx.drawImage(preview, 0, 0, recordCanvas.width, recordCanvas.height);
-                lapseInterval = setInterval(() => {
-                    ctx.drawImage(preview, 0, 0, recordCanvas.width, recordCanvas.height);
-                }, 500);
-                mediaRecorder = new MediaRecorder(recordCanvas.captureStream(30), recorderOptions);
-            } else {
-                mediaRecorder = new MediaRecorder(stream, recorderOptions);
-            }
+            mediaRecorder = new MediaRecorder(captureSourceStream, recorderOptions);
         } catch (err) {
             // Fallback falls Browser spezifischen Codec ablehnt, Bitrate beibehalten
-            const fallbackStream = modeSelect.value === 'timelapse' ? recordCanvas.captureStream(30) : stream;
-            mediaRecorder = new MediaRecorder(fallbackStream, { videoBitsPerSecond: TARGET_VIDEO_BITRATE });
+            mediaRecorder = new MediaRecorder(captureSourceStream, { videoBitsPerSecond: TARGET_VIDEO_BITRATE });
             activeMimeType = mediaRecorder.mimeType || "video/webm";
         }
 
@@ -1267,6 +1586,7 @@
         trackingInput.disabled = true;
         isOrderIdCheckbox.disabled = true;
         if (customerRefInput) customerRefInput.disabled = true;
+        if (faceBlurToggle) faceBlurToggle.disabled = true;
         modeSelect.disabled = true;
         certificateSection.style.display = "none";
         localSealCard.style.display = "none";
@@ -1280,10 +1600,13 @@
 
         recordBtn.textContent = "⏹️ Aufnahme stoppen & versiegeln";
         recordBtn.className = "btn-stop";
+        const blurHint = (faceBlurToggle && faceBlurToggle.checked && faceDetectorMode !== "fallback")
+            ? ", DSGVO-Gesichtsschutz aktiv"
+            : "";
         showStatus(
             activeMode === "retoure"
-                ? "Retouren-Aufnahme läuft (ohne Ton, 750 kbit/s)..."
-                : "Aufnahme läuft (ohne Ton, 750 kbit/s)...",
+                ? `Retouren-Aufnahme läuft (ohne Ton, 750 kbit/s${blurHint})...`
+                : `Aufnahme läuft (ohne Ton, 750 kbit/s${blurHint})...`,
             "success"
         );
     }
@@ -1326,6 +1649,7 @@
                 isOrderIdCheckbox.disabled = false;
                 if (customerRefInput) customerRefInput.disabled = false;
             }
+            if (faceBlurToggle) faceBlurToggle.disabled = false;
             modeSelect.disabled = false;
             recordBtn.disabled = false;
             recordBtn.className = "btn-start";
@@ -1586,6 +1910,9 @@
             customerRefInput.value = "";
             customerRefInput.disabled = false;
         }
+        if (faceBlurToggle) {
+            faceBlurToggle.disabled = false;
+        }
         modeSelect.disabled = false;
 
         trackingLabel.textContent = "Sendungsnummer (DHL, Hermes, DPD, GLS, UPS):";
@@ -1610,7 +1937,10 @@
 
     (async function initPage() {
         updateNetworkBanner();
+        updateFaceBlurUI();
         await initCamera();
+        // Lokales KI-Modell asynchron im Hintergrund laden (blockiert niemals die Kamera)
+        initFaceDetector();
         const pending = await refreshPendingQueueUI();
         if (pending.length > 0 && navigator.onLine) {
             await syncAllPendingUploads(false);
