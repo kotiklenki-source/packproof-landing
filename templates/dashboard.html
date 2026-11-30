@@ -64,7 +64,7 @@
                 <span>PackProof</span>
             </a>
             <div class="flex items-center space-x-3">
-                <span class="text-xs bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 px-3 py-1 rounded-full font-medium">Tarif: {{ role }}</span>
+                <span class="text-xs bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 px-3 py-1 rounded-full font-medium">Tarif: {{ plan_display or role }}</span>
                 <a href="/logout" class="md:hidden text-xs bg-rose-600/20 text-rose-400 px-3 py-1 rounded-full">Abmelden</a>
             </div>
         </header>
@@ -77,7 +77,40 @@
             <button type="button" onclick="switchSection('tarif')" id="mnav-tarif" class="shrink-0 text-xs px-3 py-1.5 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700">⭐ Tarif</button>
         </div>
 
-        <div class="p-5 sm:p-6 md:p-10 max-w-5xl w-full mx-auto flex-1">
+        <div class="p-5 sm:p-6 md:p-10 max-w-5xl w-full mx-auto flex-1 space-y-6">
+
+            <!-- Kompakte Statistik- & Archivstatus-Leiste -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" translate="no">
+                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1">
+                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Prüfungen diesen Monat</span>
+                    <div class="flex items-baseline gap-2">
+                        <span class="text-2xl font-extrabold font-mono text-sky-400">{{ monthly_used }}</span>
+                        <span class="text-xs text-slate-400">
+                            {% if is_admin %}
+                                unbegrenzt (Admin)
+                            {% else %}
+                                / {{ monthly_limit }} im Monat
+                            {% endif %}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800 border border-emerald-500/35 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1">
+                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Schutz- &amp; Archivstatus</span>
+                    <p class="text-sm font-bold text-emerald-400 flex items-center gap-1.5 leading-snug">
+                        <span>🛡️</span>
+                        <span>{{ retention_days or 180 }}-Tage PayPal-Käuferschutz-Archiv aktiv</span>
+                    </p>
+                </div>
+
+                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1">
+                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Kontostatus</span>
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-sm font-bold text-white">Tarif: {{ plan_display or role }}</p>
+                        <span class="text-[11px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 px-2 py-0.5 rounded-full font-semibold shrink-0">Aktiv</span>
+                    </div>
+                </div>
+            </div>
 
             <!-- Tab 1: Video-Aufnahme -->
             <section id="section-aufnahme" class="space-y-6" translate="no">

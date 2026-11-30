@@ -62,13 +62,14 @@
 
 ### Шаг 4. Приватность DSGVO в браузере и проверка юр. блока — ✅ Выполнено
 - Запись строго без звука (`audio: false` в `getUserMedia`) и битрейт `videoBitsPerSecond: 750000`.
-- Добавлено автоматическое размытие лиц/головы на промежуточном `<canvas>` в браузере (MediaPipe Face Detection через CDN + нативный/офлайн fallback, переключатель «DSGVO-Gesichtsschutz aktiv» включён по умолчанию) до кодирования `MediaRecorder` и отправки в R2.
+- Добавлено автоматическое размытие/мозаикирование всей головы на промежуточном `<canvas>` в браузере (гибридный мульти-персонный детектор `@mediapipe/tasks-vision` `PoseLandmarker Lite` + `FaceDetector`, плотная непрозрачная мозаика `10×10` px в скруглённой капсуле, удержание 1000 мс, переключатель «DSGVO-Gesichtsschutz aktiv») до кодирования `MediaRecorder` и отправки в R2.
 - Добавлены принудительные немецкие подсказки HTML5-валидации (`oninvalid` / `oninput`) для всех `required` и `type="email"` полей в `templates/`.
 - Актуализированы `datenschutz.html` и `impressum.html` (Stand: November 2026, модель только для продавца, 180-Tage-Aufbewahrungsfrist gemäß Art. 6 Abs. 1 lit. f DSGVO, без звука, локальное размытие лиц, Auftragsverarbeiter: Render, Neon PostgreSQL, Cloudflare R2, Resend; § 5 DDG).
 
-### Шаг 5. Монетизация, лимиты и AI Vision Pro (после Шагов 1–4)
-- Счётчик проверок в `dashboard.html` и оплата подписок (`Free / Pro / Enterprise`) через Stripe Checkout + Webhook.
-- AI Vision Pro: автоматическое считывание трек-номера с этикетки в кадре и генерация PDF-отчёта со скриншотами для споров.
+### Шаг 5. Актуализация главной страницы, RFC 3161 TSA и панель статистики — ✅ Выполнено
+- Обновлена главная страница `templates/index.html` под модель Seller-Only: карточка «Retouren-Eingangsprüfung», статичные карточки без вводящего в заблуждение клик-эффекта, центральная кнопка CTA «Jetzt Versand dokumentieren» и UWG-безопасный блок доверия (4 технических показателя при `< 100` захешированных видео, автоматический переход на живые счётчики из БД при `>= 100`).
+- В `app.py` и `templates/report.html` добавлен независимый криптографический штамп времени **RFC 3161 TSA** (`tsa_token_b64`, `tsa_provider`, `tsa_stamped_at`, запрос DER `TimeStampReq` для SHA-256 на `DigiCert TSA` с fallback на `FreeTSA`), маршрут скачивания `GET /api/tsa/{tracking_id}` (`packproof_{tracking_id}.tsr`, `application/timestamp-reply`), бейдж «RFC 3161 Zeitstempel verifiziert» и кнопка скачивания `.tsr`.
+- В `templates/dashboard.html` и `/app` добавлена компактная верхняя панель с 3 показателями: «Prüfungen diesen Monat», «180-Tage PayPal-Käuferschutz-Archiv aktiv» и «Tarif: Starter / Beta-Zugang».
 
 ## 7. Строгие правила работы с кодом для AI
 - Не переписывать проект на Flask или SQLite — используется строго **FastAPI (`app.py`) + Neon PostgreSQL (`DATABASE_URL`) + Cloudflare R2**[cite: 14].

@@ -111,6 +111,13 @@
                         </span>
                         {% endif %}
 
+                        {% if has_tsa %}
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/60 text-emerald-300 text-xs font-semibold">
+                            <span>🛡️</span>
+                            <span>RFC 3161 Zeitstempel verifiziert</span>
+                        </span>
+                        {% endif %}
+
                         {% if has_retoure %}
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-500/50 text-sky-300 text-xs font-semibold">
                             <span>🔄</span>
@@ -199,6 +206,28 @@
                         <p class="print-text-muted text-[11px] text-slate-400 pt-1">
                             Unveränderlich durch den PackProof-Server unmittelbar nach Abschluss der direkten Kameraaufnahme protokolliert.
                         </p>
+
+                        {% if has_tsa %}
+                        <div class="mt-3 pt-3 border-t border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="space-y-0.5">
+                                <div class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                                    <span>🛡️</span>
+                                    <span>RFC 3161 Zeitstempel verifiziert</span>
+                                </div>
+                                <p class="print-text-muted text-[11px] text-slate-400">
+                                    Unabhängige TSA-Signatur durch <strong class="print-text-dark text-slate-200">{{ inspection.tsa_provider or 'Externe Time-Stamp Authority' }}</strong>{% if tsa_timestamps %} ({{ tsa_timestamps.berlin_display or tsa_timestamps.utc_display }}){% endif %}.
+                                </p>
+                            </div>
+                            <a
+                                href="{{ tsa_download_url }}"
+                                download="packproof_{{ inspection.tracking_id }}.tsr"
+                                class="no-print shrink-0 inline-flex items-center justify-center gap-1.5 text-xs bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-emerald-300 font-semibold px-3 py-2 rounded-lg transition"
+                            >
+                                <span>📥</span>
+                                <span>Zeitstempel-Token (.tsr) herunterladen</span>
+                            </a>
+                        </div>
+                        {% endif %}
                     </div>
 
                     <!-- Kryptografischer SHA-256 Hash -->

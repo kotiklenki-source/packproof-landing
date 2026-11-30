@@ -2,6 +2,8 @@ import os
 import re
 import io
 import uuid
+import base64
+import secrets
 import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -15,7 +17,7 @@ import qrcode
 import requests
 from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException, Depends
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -71,6 +73,9 @@ class Inspection(Base):
     customer_ref = Column(String(255), nullable=True)
     packing_video_url = Column(Text, nullable=True)
     packing_sha256 = Column(String(64), nullable=True)
+    tsa_token_b64 = Column(Text, nullable=True)
+    tsa_provider = Column(String(120), nullable=True)
+    tsa_stamped_at = Column(DateTime, nullable=True)
     retoure_video_url = Column(Text, nullable=True)
     retoure_sha256 = Column(String(64), nullable=True)
     retoure_created_at = Column(DateTime, nullable=True)
@@ -89,6 +94,9 @@ def run_safe_schema_migrations() -> None:
     if DATABASE_URL.startswith("sqlite"):
         sqlite_columns = [
             ("customer_ref", "ALTER TABLE inspections ADD COLUMN customer_ref VARCHAR(255)"),
+            ("tsa_token_b64", "ALTER TABLE inspections ADD COLUMN tsa_token_b64 TEXT"),
+            ("tsa_provider", "ALTER TABLE inspections ADD COLUMN tsa_provider VARCHAR(120)"),
+            ("tsa_stamped_at", "ALTER TABLE inspections ADD COLUMN tsa_stamped_at DATETIME"),
             ("retoure_video_url", "ALTER TABLE inspections ADD COLUMN retoure_video_url TEXT"),
             ("retoure_sha256", "ALTER TABLE inspections ADD COLUMN retoure_sha256 VARCHAR(64)"),
             ("retoure_created_at", "ALTER TABLE inspections ADD COLUMN retoure_created_at DATETIME"),
@@ -105,6 +113,9 @@ def run_safe_schema_migrations() -> None:
         pg_statements = [
             "ALTER TABLE inspections ALTER COLUMN secret_pin DROP NOT NULL",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS customer_ref VARCHAR(255)",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS tsa_token_b64 TEXT",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS tsa_provider VARCHAR(120)",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS tsa_stamped_at TIMESTAMP",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_video_url TEXT",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_sha256 VARCHAR(64)",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_created_at TIMESTAMP",
@@ -446,12 +457,136 @@ def set_uploaded_chunk_count(tracking_id: str, count: int) -> None:
 
 
 # ==========================================
+# 4b. RFC 3161 TSA (UNABHÄNGIGER ZEITSTEMPEL)
+# ==========================================
+TSA_PROVIDERS = [
+    ("DigiCert TSA", "http://timestamp.digicert.com"),
+    ("FreeTSA", "https://freetsa.org/tsr"),
+]
+TSA_TIMEOUT_SECONDS = 3.5
+
+
+def _der_len(length: int) -> bytes:
+    if length < 0x80:
+        return bytes([length])
+    raw = length.to_bytes((length.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(raw)]) + raw
+
+
+def _der_tlv(tag: int, value: bytes) -> bytes:
+    return bytes([tag]) + _der_len(len(value)) + value
+
+
+def build_rfc3161_timestamp_req(sha256_hex: str) -> bytes:
+    """Erstellt ein standardkonformes RFC-3161-DER-Paket (TimeStampReq) für SHA-256 (OID 2.16.840.1.101.3.4.2.1)."""
+    digest_bytes = bytes.fromhex(sha256_hex.strip())
+    if len(digest_bytes) != 32:
+        raise ValueError("SHA-256 Digest muss exakt 32 Bytes lang sein.")
+
+    # OID 2.16.840.1.101.3.4.2.1 (id-sha256) + NULL
+    oid_sha256 = b"\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01"
+    alg_id = _der_tlv(0x30, oid_sha256 + b"\x05\x00")
+    hashed_msg = _der_tlv(0x04, digest_bytes)
+    message_imprint = _der_tlv(0x30, alg_id + hashed_msg)
+
+    version_v1 = b"\x02\x01\x01"
+    nonce_raw = secrets.token_bytes(8)
+    if nonce_raw[0] & 0x80:
+        nonce_raw = b"\x00" + nonce_raw
+    nonce_tlv = _der_tlv(0x02, nonce_raw)
+    cert_req_true = b"\x01\x01\xff"
+
+    return _der_tlv(0x30, version_v1 + message_imprint + nonce_tlv + cert_req_true)
+
+
+def _is_valid_rfc3161_granted_response(tsr_bytes: bytes) -> bool:
+    """Prüft minimalen ASN.1-DER-Aufbau einer akzeptierten TimeStampResp (PKIStatus 0 oder 1)."""
+    if not tsr_bytes or len(tsr_bytes) < 64 or tsr_bytes[0] != 0x30:
+        return False
+    # Parse outer SEQUENCE header
+    idx = 1
+    if tsr_bytes[idx] & 0x80:
+        len_octets = tsr_bytes[idx] & 0x7F
+        idx += 1 + len_octets
+    else:
+        idx += 1
+    if idx >= len(tsr_bytes) or tsr_bytes[idx] != 0x30:  # PKIStatusInfo SEQUENCE
+        return False
+    idx += 1
+    if tsr_bytes[idx] & 0x80:
+        len_octets = tsr_bytes[idx] & 0x7F
+        idx += 1 + len_octets
+    else:
+        idx += 1
+    # PKIStatus INTEGER (0 = granted, 1 = grantedWithMods)
+    if idx + 2 >= len(tsr_bytes) or tsr_bytes[idx] != 0x02 or tsr_bytes[idx + 1] != 0x01:
+        return False
+    return tsr_bytes[idx + 2] in (0, 1)
+
+
+def request_rfc3161_timestamp(sha256_hex: str) -> tuple[Optional[str], Optional[str], Optional[datetime]]:
+    """Fordert einen RFC-3161-Zeitstempel bei DigiCert TSA (Fallback: FreeTSA) an. Fehler blockieren den Upload nie."""
+    try:
+        tsq_der = build_rfc3161_timestamp_req(sha256_hex)
+    except Exception:
+        return None, None, None
+
+    headers = {
+        "Content-Type": "application/timestamp-query",
+        "Accept": "application/timestamp-reply",
+    }
+
+    for provider_name, url in TSA_PROVIDERS:
+        try:
+            resp = requests.post(url, data=tsq_der, headers=headers, timeout=TSA_TIMEOUT_SECONDS)
+            if resp.status_code == 200 and _is_valid_rfc3161_granted_response(resp.content):
+                token_b64 = base64.b64encode(resp.content).decode("ascii")
+                return token_b64, provider_name, datetime.utcnow()
+        except Exception:
+            continue
+
+    return None, None, None
+
+
+# ==========================================
 # 5. МАРШРУТЫ СТРАНИЦ И API
 # ==========================================
 
 @app.get("/", response_class=HTMLResponse)
-async def index(request: Request):
-    return templates.TemplateResponse(request=request, name="index.html")
+async def index(request: Request, db: Session = Depends(get_db)):
+    hashed_videos_count = 0
+    dispute_records_count = 0
+    registered_sellers_count = 0
+    try:
+        packing_hashed = db.query(Inspection).filter(Inspection.packing_sha256.isnot(None)).count()
+        retoure_hashed = db.query(Inspection).filter(Inspection.retoure_sha256.isnot(None)).count()
+        hashed_videos_count = packing_hashed + retoure_hashed
+        dispute_records_count = (
+            db.query(Inspection)
+            .filter(
+                (Inspection.status == "disputed")
+                | ((Inspection.dispute_note.isnot(None)) & (Inspection.dispute_note != ""))
+            )
+            .count()
+        )
+        registered_sellers_count = db.query(User).count()
+    except Exception:
+        pass
+
+    is_logged_in = bool(request.session.get("user_id"))
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "is_logged_in": is_logged_in,
+            "cta_url": "/inspection" if is_logged_in else "/login",
+            "show_live_stats": hashed_videos_count >= 100,
+            "hashed_videos_count": hashed_videos_count,
+            "dispute_records_count": dispute_records_count,
+            "registered_sellers_count": registered_sellers_count,
+            "retention_days": VIDEO_RETENTION_DAYS,
+        },
+    )
 
 
 @app.get("/app", response_class=HTMLResponse)
@@ -471,6 +606,20 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
         .order_by(Inspection.created_at.desc())
         .all()
     )
+    month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    monthly_used = (
+        db.query(Inspection)
+        .filter(Inspection.user_id == user.id, Inspection.created_at >= month_start)
+        .count()
+    )
+    plan_cfg = get_user_plan_config(user)
+    if user.is_admin:
+        plan_display = "Administrator"
+    elif (user.plan or "Free").strip().lower() == "free":
+        plan_display = "Starter / Beta-Zugang"
+    else:
+        plan_display = user.plan
+
     role_label = "Administrator" if user.is_admin else user.plan
     return templates.TemplateResponse(
         request=request,
@@ -478,8 +627,12 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
         context={
             "email": user.email,
             "role": role_label,
+            "plan_display": plan_display,
             "is_admin": user.is_admin,
             "inspections": inspections,
+            "monthly_used": monthly_used,
+            "monthly_limit": plan_cfg["monthly_limit"],
+            "retention_days": VIDEO_RETENTION_DAYS,
         },
     )
 
@@ -651,6 +804,9 @@ async def upload_packing_video(
     filename = f"{plan_cfg['r2_prefix']}/pack_{clean_id}_{uuid.uuid4().hex[:6]}.webm"
     video_url = upload_bytes_to_storage(video_bytes, filename, file.content_type or "video/webm")
 
+    # Unabhängiger RFC-3161-Zeitstempel (nicht-blockierend; bei Ausfall wird Video trotzdem gespeichert)
+    tsa_token_b64, tsa_provider, tsa_stamped_at = await run_in_threadpool(request_rfc3161_timestamp, sha256_hash)
+
     new_item = Inspection(
         tracking_id=clean_id,
         user_id=user.id,
@@ -658,6 +814,9 @@ async def upload_packing_video(
         customer_ref=clean_customer_ref,
         packing_video_url=video_url,
         packing_sha256=sha256_hash,
+        tsa_token_b64=tsa_token_b64,
+        tsa_provider=tsa_provider,
+        tsa_stamped_at=tsa_stamped_at,
         status="verified",
     )
     db.add(new_item)
@@ -667,6 +826,8 @@ async def upload_packing_video(
         "success": True,
         "tracking_id": clean_id,
         "sha256": sha256_hash,
+        "tsa_verified": bool(tsa_token_b64),
+        "tsa_provider": tsa_provider,
         "report_url": report_path,
         "certificate_url": certificate_url,
     })
@@ -955,6 +1116,28 @@ async def open_dispute(
     return RedirectResponse(url="/app", status_code=303)
 
 
+@app.get("/api/tsa/{tracking_id}")
+async def download_tsa_token(tracking_id: str, db: Session = Depends(get_db)):
+    clean_id = tracking_id.strip()
+    inspection = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
+    if not inspection or not inspection.tsa_token_b64:
+        raise HTTPException(status_code=404, detail="Kein RFC-3161-Zeitstempel-Token für diese Sendung vorhanden.")
+
+    try:
+        tsr_bytes = base64.b64decode(inspection.tsa_token_b64)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Zeitstempel-Token konnte nicht dekodiert werden.")
+
+    safe_file_id = re.sub(r"[^A-Za-z0-9._\-]", "_", inspection.tracking_id)
+    return Response(
+        content=tsr_bytes,
+        media_type="application/timestamp-reply",
+        headers={
+            "Content-Disposition": f'attachment; filename="packproof_{safe_file_id}.tsr"',
+        },
+    )
+
+
 @app.get("/report/{tracking_id}", response_class=HTMLResponse)
 async def report_page(request: Request, tracking_id: str, db: Session = Depends(get_db)):
     clean_id = tracking_id.strip()
@@ -983,6 +1166,10 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
     cert_year = inspection.created_at.year if inspection.created_at else datetime.utcnow().year
     certificate_id = f"PPI-{cert_year}-{inspection.id:06d}"
     masked_customer_ref = mask_customer_ref_dsgvo(inspection.customer_ref)
+
+    has_tsa = bool(inspection.tsa_token_b64)
+    tsa_timestamps = format_certificate_timestamps(inspection.tsa_stamped_at) if inspection.tsa_stamped_at else None
+    tsa_download_url = f"/api/tsa/{encoded_id}" if has_tsa else None
 
     has_retoure = bool(inspection.retoure_video_url or inspection.retoure_sha256)
     retoure_timestamps = None
@@ -1013,6 +1200,9 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
             "timestamps": timestamps,
             "video_expired": video_expired,
             "video_available": video_available,
+            "has_tsa": has_tsa,
+            "tsa_timestamps": tsa_timestamps,
+            "tsa_download_url": tsa_download_url,
             "has_retoure": has_retoure,
             "retoure_timestamps": retoure_timestamps,
             "retoure_video_expired": retoure_video_expired,

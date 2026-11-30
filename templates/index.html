@@ -4,103 +4,290 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PackProof Inspection — Visuelle Verpackungssicherung</title>
+    <title>PackProof Inspection — Digitaler Verpackungs- &amp; Retourennachweis für Online-Händler</title>
     <style>
         :root {
             --bg-color: #0f172a;
             --card-bg: #1e293b;
+            --panel-bg: #0b1222;
+            --border-color: #334155;
             --accent: #38bdf8;
             --accent-hover: #0284c7;
             --ppi-green: #22c55e;
+            --ppi-green-hover: #16a34a;
             --text-color: #f8fafc;
             --subtext: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
         }
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background-color: var(--bg-color);
             color: var(--text-color);
-            margin: 0; padding: 0;
-            display: flex; flex-direction: column; min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
         }
 
         .navbar {
             background: var(--card-bg);
-            border-bottom: 1px solid #334155;
+            border-bottom: 1px solid var(--border-color);
             padding: 16px 24px;
-            display: flex; justify-content: space-between; align-items: center;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
         }
 
         .logo-group { display: flex; align-items: center; gap: 10px; }
         .ppi-badge {
-            background: rgba(34, 197, 94, 0.15); border: 1px solid var(--ppi-green);
-            color: var(--ppi-green); font-weight: 900; font-size: 0.8rem;
-            padding: 4px 8px; border-radius: 6px;
+            background: rgba(34, 197, 94, 0.15);
+            border: 1px solid var(--ppi-green);
+            color: var(--ppi-green);
+            font-weight: 900;
+            font-size: 0.8rem;
+            padding: 4px 8px;
+            border-radius: 6px;
+            letter-spacing: 0.04em;
         }
 
         .logo-text { font-size: 1.35rem; font-weight: 700; margin: 0; }
         .logo-text a { color: var(--accent); text-decoration: none; }
 
-        .nav-right { display: flex; gap: 12px; align-items: center; }
+        .nav-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
-        .btn-verify-nav {
-            background: transparent; border: 1px solid #475569; color: #e2e8f0; padding: 8px 14px;
-            border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.9rem;
+        .btn-nav-secondary {
+            background: transparent;
+            border: 1px solid #475569;
+            color: #e2e8f0;
+            padding: 8px 14px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: background 0.15s ease;
         }
+        .btn-nav-secondary:hover { background: #334155; }
 
         .btn-app {
-            background: var(--ppi-green); color: #fff; padding: 8px 16px;
-            border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.9rem;
+            background: var(--ppi-green);
+            color: #052e16;
+            padding: 8px 16px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.9rem;
+            transition: background 0.15s ease;
         }
+        .btn-app:hover { background: #4ade80; }
 
         .hero {
-            display: flex; flex-direction: column; align-items: center;
-            text-align: center; padding: 50px 20px 30px; max-width: 800px; margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            padding: 52px 20px 28px;
+            max-width: 860px;
+            margin: 0 auto;
         }
 
         .shield-icon-container {
-            width: 80px; height: 80px; background: rgba(56, 189, 248, 0.1);
-            border: 2px solid var(--accent); border-radius: 50%;
-            display: flex; justify-content: center; align-items: center; margin-bottom: 20px;
-            box-shadow: 0 0 20px rgba(56, 189, 248, 0.25);
+            width: 78px;
+            height: 78px;
+            background: rgba(56, 189, 248, 0.1);
+            border: 2px solid var(--accent);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 18px;
+            box-shadow: 0 0 24px rgba(56, 189, 248, 0.2);
         }
 
-        .hero h1 { font-size: 2.3rem; color: var(--accent); margin-bottom: 16px; }
-        .hero p { font-size: 1.1rem; color: var(--subtext); line-height: 1.6; margin-bottom: 32px; }
+        .hero-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #4ade80;
+            background: rgba(34, 197, 94, 0.12);
+            border: 1px solid rgba(34, 197, 94, 0.35);
+            padding: 5px 12px;
+            border-radius: 999px;
+            margin-bottom: 16px;
+        }
 
+        .hero h1 {
+            font-size: clamp(1.85rem, 4vw, 2.55rem);
+            color: var(--text-color);
+            margin: 0 0 14px 0;
+            line-height: 1.2;
+        }
+
+        .hero h1 span { color: var(--accent); }
+
+        .hero p {
+            font-size: 1.05rem;
+            color: var(--subtext);
+            line-height: 1.65;
+            margin: 0 0 8px 0;
+            max-width: 720px;
+        }
+
+        /* Drei statische Leistungskarten (ohne irreführenden Klick-Effekt) */
         .features-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
             gap: 20px;
-            max-width: 1000px;
-            margin: 0 auto 50px auto;
+            max-width: 1040px;
+            margin: 22px auto 0 auto;
             padding: 0 20px;
             width: 100%;
-            box-sizing: border-box;
         }
 
         .feature-card {
             background: var(--card-bg);
-            border: 1px solid #334155;
-            border-radius: 12px;
-            padding: 24px;
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 26px 22px;
             text-align: center;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: default;
         }
 
-        .feature-card:hover {
-            transform: translateY(-8px) scale(1.02);
-            border-color: var(--accent);
-            box-shadow: 0 12px 30px -10px rgba(56, 189, 248, 0.3);
+        .feature-icon { font-size: 2.3rem; margin-bottom: 12px; }
+        .feature-card h3 { margin: 0 0 10px 0; color: var(--accent); font-size: 1.15rem; }
+        .feature-card p { margin: 0; font-size: 0.92rem; color: var(--subtext); line-height: 1.55; }
+
+        /* Zentraler Haupt-CTA direkt unter den drei Karten */
+        .cta-band {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            margin: 34px auto 40px auto;
+            padding: 0 20px;
+            text-align: center;
         }
 
-        .feature-icon { font-size: 2.5rem; margin-bottom: 12px; }
-        .feature-card h3 { margin: 0 0 8px 0; color: var(--accent); font-size: 1.2rem; }
-        .feature-card p { margin: 0; font-size: 0.9rem; color: var(--subtext); line-height: 1.5; }
+        .btn-cta-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: var(--ppi-green);
+            color: #052e16;
+            font-size: 1.08rem;
+            font-weight: 800;
+            padding: 15px 34px;
+            border-radius: 12px;
+            text-decoration: none;
+            box-shadow: 0 10px 28px -8px rgba(34, 197, 94, 0.5);
+            transition: background 0.15s ease, transform 0.12s ease;
+        }
+        .btn-cta-primary:hover {
+            background: #4ade80;
+            transform: translateY(-1px);
+        }
+
+        .cta-subnote {
+            font-size: 0.82rem;
+            color: var(--subtext);
+        }
+
+        /* UWG-konformer Vertrauens- & Kennzahlenblock */
+        .trust-section {
+            max-width: 1040px;
+            width: 100%;
+            margin: 0 auto 56px auto;
+            padding: 0 20px;
+        }
+
+        .trust-wrapper {
+            background: rgba(30, 41, 59, 0.72);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .trust-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+
+        .trust-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--subtext);
+        }
+
+        .trust-badge {
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: #7dd3fc;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 14px;
+        }
+
+        .metric-card {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 18px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .metric-value {
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: #4ade80;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+
+        .metric-label {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--text-color);
+        }
+
+        .metric-desc {
+            font-size: 0.76rem;
+            color: var(--subtext);
+            line-height: 1.4;
+        }
 
         footer {
-            background: var(--card-bg); border-top: 1px solid #334155;
-            padding: 20px; text-align: center; font-size: 0.85rem; color: var(--subtext);
+            background: var(--card-bg);
+            border-top: 1px solid var(--border-color);
+            padding: 20px;
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--subtext);
             margin-top: auto;
         }
 
@@ -109,7 +296,7 @@
 </head>
 <body>
 
-    <nav class="navbar">
+    <nav class="navbar" translate="no">
         <div class="logo-group">
             <span class="ppi-badge">PPI</span>
             <h1 class="logo-text">
@@ -117,45 +304,155 @@
             </h1>
         </div>
         <div class="nav-right">
-            <a href="/verify" class="btn-verify-nav">🔍 Sendung prüfen</a>
-            <a href="/app" class="btn-app">🚀 App starten</a>
+            {% if is_logged_in %}
+                <a href="/app" class="btn-nav-secondary">📦 Dashboard</a>
+                <a href="/inspection" class="btn-app">📹 Neue Aufnahme</a>
+            {% else %}
+                <a href="/login" class="btn-nav-secondary">Anmelden</a>
+                <a href="/app" class="btn-app">🚀 App starten</a>
+            {% endif %}
         </div>
     </nav>
 
-    <main class="hero">
+    <main class="hero" translate="no">
         <div class="shield-icon-container">
-            <span style="font-size: 2.5rem;">🛡️</span>
+            <span style="font-size: 2.4rem;">🛡️</span>
         </div>
-        <h1>Visuelle Verpackungssicherung & Qualitätsnachweis</h1>
+        <div class="hero-eyebrow">Speziell für Online-Händler &amp; E-Commerce (Verkäufernachweis)</div>
+        <h1>Visuelle <span>Verpackungssicherung</span> &amp; Retouren-Beweisschutz</h1>
         <p>
-            PackProof Inspection ist die professionelle Komplettlösung für E-Commerce und Logistik. 
-            Sichern Sie Ihre Sendungen mit unmanipulierbaren SHA-256 Video-Nachweisen.
+            PackProof Inspection dokumentiert Ihren Warenausgang sowie eingehende Retouren direkt über die Browser-Kamera
+            — mit unveränderlichem SHA-256-Prüfwert, unabhängigem RFC 3161 Zeitstempel und 180-Tage-Archiv für Streitfälle
+            bei PayPal, eBay, Kleinanzeigen, Klarna, DHL und Hermes.
         </p>
     </main>
 
-    <section class="features-grid">
+    <!-- Drei statische Produktkarten (Verkäufer-Fokus) -->
+    <section class="features-grid" translate="no">
         <div class="feature-card">
             <div class="feature-icon">📹</div>
             <h3>Video-Verpackungsnachweis</h3>
-            <p>Lückenlose Aufzeichnung des Verpackungsprozesses im Time-Lapse- oder Standardmodus.</p>
+            <p>
+                Lückenlose Live-Aufzeichnung des Verpackungsprozesses direkt im Browser im Time-Lapse- oder Standardmodus
+                — ohne Ton und mit lokalem DSGVO-Gesichtsschutz.
+            </p>
         </div>
+
         <div class="feature-card">
-            <div class="feature-icon">🔒</div>
-            <h3>Zweiseitiges Unboxing</h3>
-            <p>Sichere Käufer-Authentifizierung per PIN-Code mit genau einer geschützten Aufnahme-Chance.</p>
+            <div class="feature-icon">🔄</div>
+            <h3>Retouren-Eingangsprüfung</h3>
+            <p>
+                Lückenlose Videodokumentation beim Öffnen von Rücksendungen im Lager – schützt vor leeren oder manipulierten Retouren.
+            </p>
         </div>
+
         <div class="feature-card">
             <div class="feature-icon">📜</div>
-            <h3>Prüfbericht & Zertifikat</h3>
-            <p>Krypto-Prüfbericht mit SHA-256 Hash und 14-Tage-Frist zur schnellen Klärung bei Streitfällen.</p>
+            <h3>Digitales Verkäuferzertifikat</h3>
+            <p>
+                Sofort teilbarer Prüfbericht mit SHA-256-Hash, RFC 3161 Zeitstempel-Token (.tsr) und 180-Tage-Archiv
+                zur schnellen Klärung von Streitfällen.
+            </p>
         </div>
     </section>
 
-    <footer>
-        <div>© PackProof Inspection System. Alle Rechte vorbehalten.</div>
+    <!-- Zentraler Call-to-Action direkt unter den drei Karten -->
+    <div class="cta-band" translate="no">
+        <a href="{{ cta_url }}" class="btn-cta-primary">
+            <span>📹</span>
+            <span>Jetzt Versand dokumentieren</span>
+            <span>→</span>
+        </a>
+        <div class="cta-subnote">
+            Keine Käufer-Mitwirkung erforderlich · Sofort im Browser startbar · DSGVO-konform
+        </div>
+    </div>
+
+    <!-- UWG-sicherer Vertrauensblock (unter 100 Videos: exakte technische Standards; ab >= 100: echte Live-Zähler aus Neon DB) -->
+    <section class="trust-section" translate="no">
+        <div class="trust-wrapper">
+            <div class="trust-header">
+                <span class="trust-title">
+                    {% if show_live_stats %}
+                        Live-Systemkennzahlen (verifiziert aus der Produktionsdatenbank)
+                    {% else %}
+                        Technische Schutzstandards im Überblick
+                    {% endif %}
+                </span>
+                <span class="trust-badge">
+                    {% if show_live_stats %}
+                        🟢 Live-Register aktiv
+                    {% else %}
+                        🔒 Geprüfte Architektur
+                    {% endif %}
+                </span>
+            </div>
+
+            {% if show_live_stats %}
+            <!-- Live-Zähler ab >= 100 gehashten Videos -->
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <span class="metric-value">{{ hashed_videos_count }}</span>
+                    <span class="metric-label">Gehashte Sendungen &amp; Retouren</span>
+                    <span class="metric-desc">Kryptografisch mit SHA-256 versiegelte Verkäufer-Videonachweise.</span>
+                </div>
+
+                <div class="metric-card">
+                    <span class="metric-value">{{ dispute_records_count }}</span>
+                    <span class="metric-label">Dokumentierte Streitfall-Nachweise</span>
+                    <span class="metric-desc">Mit Fallnotiz markierte Belege zur Vorlage bei PayPal, eBay &amp; Paketdiensten.</span>
+                </div>
+
+                {% if registered_sellers_count >= 10 %}
+                <div class="metric-card">
+                    <span class="metric-value">{{ registered_sellers_count }}</span>
+                    <span class="metric-label">Registrierte Händler</span>
+                    <span class="metric-desc">Aktive Verkäuferkonten auf packproofinspection.com.</span>
+                </div>
+                {% else %}
+                <div class="metric-card">
+                    <span class="metric-value">{{ retention_days }} Tage</span>
+                    <span class="metric-label">Schutzfrist</span>
+                    <span class="metric-desc">Abgestimmt auf die maximale 180-Tage-Frist des PayPal-Käuferschutzes.</span>
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <!-- Exakte technische Leistungsmerkmale unter 100 Videos (UWG-konform, keine Schätzwerte) -->
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <span class="metric-value">{{ retention_days }} Tage</span>
+                    <span class="metric-label">PayPal-Käuferschutz-Archiv</span>
+                    <span class="metric-desc">Verschlüsselte Video-Aufbewahrung in Cloudflare R2 mit automatischer DSGVO-Löschung.</span>
+                </div>
+
+                <div class="metric-card">
+                    <span class="metric-value">SHA-256</span>
+                    <span class="metric-label">Datei-Integrität</span>
+                    <span class="metric-desc">Kryptografischer Fingerabdruck direkt bei Aufnahme &amp; serverseitiger Prüfung.</span>
+                </div>
+
+                <div class="metric-card">
+                    <span class="metric-value">RFC 3161</span>
+                    <span class="metric-label">Zeitstempel</span>
+                    <span class="metric-desc">Unabhängige TSA-Signatur pro Versandnachweis als verifizierbare .tsr-Datei.</span>
+                </div>
+
+                <div class="metric-card">
+                    <span class="metric-value">100 %</span>
+                    <span class="metric-label">DSGVO-Gesichtsschutz</span>
+                    <span class="metric-desc">Lokale Kopf-Mosaikierung im Browser &amp; strikte Videoaufnahme ohne Ton.</span>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <footer translate="no">
+        <div>© 2026 PackProof Inspection (PPI). Alle Rechte vorbehalten.</div>
         <div style="margin-top: 8px;">
-            <a href="/impressum.html">Impressum</a> | 
-            <a href="/datenschutz.html">Datenschutzerklärung</a>
+            <a href="/impressum">Impressum</a> |
+            <a href="/datenschutz">Datenschutzerklärung</a>
         </div>
     </footer>
 
