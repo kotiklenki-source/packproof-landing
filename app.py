@@ -42,7 +42,8 @@ R2_SECRET_KEY = os.getenv("R2_SECRET_KEY", "")
 R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "packproof-videos")
 R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "")
 APP_BASE_URL = os.getenv("APP_BASE_URL", "https://packproofinspection.com")
-ADMIN_EMAIL_ENV = os.getenv("ADMIN_EMAIL", "").strip().lower()
+DEFAULT_ADMIN_EMAIL = "kotiklenki@gmail.com"
+ADMIN_EMAIL_ENV = (os.getenv("ADMIN_EMAIL", DEFAULT_ADMIN_EMAIL) or DEFAULT_ADMIN_EMAIL).strip().lower()
 STARTER_CREDITS = 25
 REFERRAL_BONUS_CREDITS = 15
 REFERRAL_TRIGGER_UPLOADS = 3
@@ -121,6 +122,33 @@ class Inspection(Base):
 Base.metadata.create_all(bind=engine)
 
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def get_configured_admin_email() -> str:
+    return (os.getenv("ADMIN_EMAIL", DEFAULT_ADMIN_EMAIL) or DEFAULT_ADMIN_EMAIL).strip().lower()
+
+
+def ensure_user_admin_privileges(db: Session, user: Optional[User]) -> bool:
+    """Gewährt is_admin=True und is_unlimited=True, falls E-Mail == ADMIN_EMAIL (case-insensitive) ODER erster Benutzer (min. id)."""
+    if not user:
+        return False
+    admin_email = get_configured_admin_email()
+    first_row = db.query(User.id).order_by(User.id.asc()).first()
+    first_user_id = first_row[0] if first_row else None
+
+    email_matches = bool(user.email and user.email.strip().lower() == admin_email)
+    is_first_user = bool(first_user_id is not None and user.id == first_user_id)
+
+    changed = False
+    if email_matches or is_first_user:
+        if not user.is_admin or not user.is_unlimited:
+            user.is_admin = True
+            user.is_unlimited = True
+            changed = True
+    elif user.is_admin and not user.is_unlimited:
+        user.is_unlimited = True
+        changed = True
+    return changed
 
 
 def generate_referral_code(db: Session) -> str:
@@ -331,6 +359,8 @@ def run_safe_schema_migrations() -> None:
     db = SessionLocal()
     try:
         users = db.query(User).order_by(User.id.asc()).all()
+        first_user_id = users[0].id if users else None
+        admin_email = get_configured_admin_email()
         changed = False
         for u in users:
             if u.video_credits is None:
@@ -348,7 +378,9 @@ def run_safe_schema_migrations() -> None:
             if not u.referral_code:
                 u.referral_code = generate_referral_code(db)
                 changed = True
-            if ADMIN_EMAIL_ENV and u.email and u.email.strip().lower() == ADMIN_EMAIL_ENV:
+            email_matches = bool(u.email and u.email.strip().lower() == admin_email)
+            is_first_user = bool(first_user_id is not None and u.id == first_user_id)
+            if email_matches or is_first_user:
                 if not u.is_admin or not u.is_unlimited:
                     u.is_admin = True
                     u.is_unlimited = True
@@ -839,9 +871,15 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
         request.session.clear()
         return RedirectResponse(url="/login", status_code=303)
 
+    dirty = False
+    if ensure_user_admin_privileges(db, user):
+        dirty = True
     if not user.referral_code:
         user.referral_code = generate_referral_code(db)
+        dirty = True
+    if dirty:
         db.commit()
+    request.session["is_admin"] = bool(user.is_admin)
 
     inspections = (
         db.query(Inspection)
@@ -1561,7 +1599,12 @@ def _get_verified_admin(request: Request, db: Session) -> Optional[User]:
     if not user_id:
         return None
     user = db.query(User).filter(User.id == user_id).first()
-    if not user or not user.is_admin:
+    if not user:
+        return None
+    if ensure_user_admin_privileges(db, user):
+        db.commit()
+        request.session["is_admin"] = bool(user.is_admin)
+    if not user.is_admin:
         return None
     return user
 

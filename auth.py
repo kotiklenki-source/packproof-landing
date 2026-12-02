@@ -20,16 +20,19 @@ from app import (
     User,
     SECRET_KEY,
     APP_BASE_URL,
+    DEFAULT_ADMIN_EMAIL,
     STARTER_CREDITS,
     REFERRAL_BONUS_CREDITS,
     REFERRAL_TRIGGER_UPLOADS,
     generate_referral_code,
+    get_configured_admin_email,
+    ensure_user_admin_privileges,
 )
 
 router = APIRouter(tags=["auth"])
 templates = Jinja2Templates(directory="templates")
 
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+ADMIN_EMAIL = (os.getenv("ADMIN_EMAIL", DEFAULT_ADMIN_EMAIL) or DEFAULT_ADMIN_EMAIL).strip().lower()
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 MAIL_FROM = os.getenv("MAIL_FROM", "PackProof Inspection <noreply@packproofinspection.com>")
 
@@ -323,12 +326,9 @@ async def login_submit(
             status_code=400,
         )
 
-    # Admin-Synchronisation aus Umgebungsvariable ADMIN_EMAIL sowie Referral-Code sicherstellen
-    admin_env = os.getenv("ADMIN_EMAIL", ADMIN_EMAIL).strip().lower()
+    # Garantierte Admin- & VIP-Synchronisation (ADMIN_EMAIL oder erster Benutzer mit min. ID) sowie Referral-Code
     dirty = False
-    if admin_env and user.email == admin_env and (not user.is_admin or not user.is_unlimited):
-        user.is_admin = True
-        user.is_unlimited = True
+    if ensure_user_admin_privileges(db, user):
         dirty = True
     if not user.referral_code:
         user.referral_code = generate_referral_code(db)
@@ -402,12 +402,9 @@ async def register_submit(
             status_code=400,
         )
 
-    admin_env = os.getenv("ADMIN_EMAIL", ADMIN_EMAIL).strip().lower()
+    admin_env = get_configured_admin_email()
     is_first_user = db.query(User).count() == 0
-    if admin_env:
-        is_admin = (email_clean == admin_env)
-    else:
-        is_admin = is_first_user
+    is_admin = (email_clean == admin_env) or is_first_user
     is_unlimited = is_admin
 
     referred_by_id = None
