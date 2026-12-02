@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="de" translate="no">
 <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0b1120">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="manifest" href="/manifest.json">
@@ -12,10 +12,10 @@
     <script src="https://cdn.tailwindcss.com"></script>
     {% include "_mobile_base_styles.html" %}
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex antialiased">
+<body class="bg-slate-900 text-white min-h-screen block md:flex antialiased">
 
-    <!-- Seitenleiste (Sidebar) -->
-    <aside class="w-64 bg-slate-800 border-r border-slate-700 flex flex-col justify-between hidden md:flex" translate="no">
+    <!-- Desktop-Seitenleiste (strikt > 768px) -->
+    <aside class="ppi-desktop-nav hidden md:flex md:flex-col md:justify-between w-64 shrink-0 bg-slate-800 border-r border-slate-700" translate="no">
         <div>
             <div class="p-6 border-b border-slate-700">
                 <a href="/" class="flex items-center gap-2 text-xl font-extrabold tracking-wide text-sky-400">
@@ -23,31 +23,37 @@
                     <span>PackProof</span>
                 </a>
                 <p class="text-xs text-slate-400 mt-2 break-all">Angemeldet als:<br><span class="text-slate-200 font-medium">{{ email }}</span></p>
+                <div id="sidebarQuotaCard" class="mt-3 p-2.5 rounded-lg bg-slate-900 border {% if quota and not quota.can_record %}border-rose-500/50{% else %}border-emerald-500/40{% endif %}">
+                    <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Kontingent</span>
+                    <span id="sidebarQuotaBadge" class="block text-xs font-extrabold {% if quota and not quota.can_record %}text-rose-300{% else %}text-emerald-400{% endif %} mt-0.5">
+                        {{ quota.badge_text if quota else 'Verfügbare Prüfungen: 25' }}
+                    </span>
+                </div>
             </div>
 
             <nav class="p-4 space-y-2">
-                <button type="button" onclick="switchSection('aufnahme')" id="nav-aufnahme" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-indigo-600 text-white font-medium transition cursor-pointer">
+                <a href="/inspection" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition shadow-sm">
                     <span>📹</span>
-                    <span>Video-Aufnahme</span>
-                </button>
-                <button type="button" onclick="switchSection('sendungen')" id="nav-sendungen" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition cursor-pointer">
-                    <span>📦</span>
-                    <span>Meine Sendungen ({{ inspections|length }})</span>
+                    <span>Neue Sendung prüfen</span>
+                </a>
+                <button type="button" onclick="switchSection('uebersicht')" id="nav-uebersicht" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-indigo-600 text-white font-medium transition cursor-pointer">
+                    <span>🏠</span>
+                    <span>Übersicht ({{ inspections|length }})</span>
                 </button>
                 <button type="button" onclick="switchSection('streitfall')" id="nav-streitfall" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition cursor-pointer">
                     <span>⚖️</span>
                     <span>Streitfall dokumentieren</span>
                 </button>
-                <button type="button" onclick="switchSection('tarif')" id="nav-tarif" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-400 hover:bg-slate-700 hover:text-white transition cursor-pointer">
-                    <span>⭐</span>
-                    <span>Tarif &amp; Konto</span>
+                <button type="button" onclick="openTarifModal()" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-slate-300 hover:bg-slate-700 hover:text-white transition cursor-pointer">
+                    <span>💎</span>
+                    <span>Tarife &amp; Promo-Code</span>
                 </button>
 
-                {% if is_admin %}
+                {% if user and user.is_admin %}
                 <div class="pt-4 mt-4 border-t border-slate-700 space-y-2">
                     <a href="/admin/promos" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20 font-medium transition">
                         <span>🎟️</span>
-                        <span>Promo-Codes &amp; VIP</span>
+                        <span>Admin: Promo-Codes</span>
                     </a>
                     <a href="/admin" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 font-medium transition">
                         <span>🛡️</span>
@@ -58,7 +64,12 @@
             </nav>
         </div>
 
-        <div class="p-4 border-t border-slate-700">
+        <div class="p-4 border-t border-slate-700 space-y-2">
+            <div class="flex items-center justify-center gap-3 text-[11px] text-slate-400">
+                <a href="/datenschutz" class="hover:text-slate-200 transition">Datenschutz</a>
+                <span>·</span>
+                <a href="/impressum" class="hover:text-slate-200 transition">Impressum</a>
+            </div>
             <a href="/logout" class="w-full flex items-center justify-center space-x-2 px-4 py-2 rounded-lg bg-rose-600/20 text-rose-400 hover:bg-rose-600 hover:text-white transition text-sm font-medium">
                 <span>Abmelden</span>
             </a>
@@ -66,180 +77,65 @@
     </aside>
 
     <!-- Hauptbereich -->
-    <main class="flex-1 flex flex-col min-h-screen min-w-0 overflow-y-auto">
+    <main class="flex-1 flex flex-col min-h-screen w-full max-w-full min-w-0 overflow-y-auto">
         {% set drawer_page = 'dashboard' %}
-        {% set drawer_show_quota = true %}
         {% include "_mobile_drawer.html" %}
 
-        <header class="hidden md:flex bg-slate-800 border-b border-slate-700 px-4 sm:px-6 py-4 justify-end items-center gap-3" translate="no">
+        <!-- Desktop-Kopfzeile (strikt > 768px) -->
+        <header class="ppi-desktop-nav hidden md:flex bg-slate-800 border-b border-slate-700 px-6 py-4 justify-between items-center gap-3" translate="no">
+            <h1 class="text-base font-bold text-white">Verkäufer-Dashboard</h1>
             <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+                <button
+                    type="button"
+                    onclick="openTarifModal()"
+                    class="inline-flex items-center gap-1.5 text-xs bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 px-3.5 py-1.5 rounded-full font-semibold transition cursor-pointer"
+                >
+                    <span>💎</span>
+                    <span>Tarife &amp; Promo-Code</span>
+                </button>
                 {% if user and user.is_admin %}
                 <a href="/admin/promos" class="inline-flex items-center gap-1.5 text-xs bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/50 px-3.5 py-1.5 rounded-full font-bold transition shadow-sm">
                     <span>🎟️</span>
                     <span>Admin: Promo-Codes</span>
                 </a>
                 {% endif %}
-                <span class="text-xs bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 px-3 py-1 rounded-full font-medium">Tarif: {{ plan_display or role }}</span>
+                <span id="headerPlanDisplay" class="text-xs bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 px-3 py-1 rounded-full font-medium">Tarif: {{ plan_display or role }}</span>
             </div>
         </header>
 
-        <!-- Mobile Bereichs-Tabs -->
-        <div class="md:hidden bg-slate-800/80 border-b border-slate-700 px-3 py-2 flex gap-2 overflow-x-auto" translate="no">
-            <button type="button" onclick="switchSection('aufnahme')" id="mnav-aufnahme" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg bg-indigo-600 text-white font-semibold">📹 Aufnahme</button>
-            <button type="button" onclick="switchSection('sendungen')" id="mnav-sendungen" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700 font-medium">📦 Sendungen ({{ inspections|length }})</button>
-            <button type="button" onclick="switchSection('streitfall')" id="mnav-streitfall" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700 font-medium">⚖️ Streitfall</button>
-            <button type="button" onclick="switchSection('tarif')" id="mnav-tarif" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700 font-medium">⭐ Tarif</button>
-        </div>
+        <div class="p-3.5 sm:p-6 md:p-8 max-w-5xl w-full mx-auto flex-1 space-y-4 sm:space-y-5">
 
-        <div class="p-4 sm:p-6 md:p-10 max-w-5xl w-full mx-auto flex-1 space-y-5 sm:space-y-6">
+            <!-- Hauptansicht: Sofort Neue Prüfung starten + Suche + Sendungsliste -->
+            <section id="section-uebersicht" class="space-y-4 sm:space-y-5" translate="no">
+                <!-- Primäre Aktionsleiste -->
+                <div class="flex flex-col sm:flex-row gap-2.5 sm:items-center sm:justify-between">
+                    <a
+                        href="/inspection"
+                        class="w-full sm:w-auto min-h-[52px] inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-base transition shadow-lg"
+                    >
+                        <span>📹</span>
+                        <span>Neue Sendung prüfen →</span>
+                    </a>
 
-            <!-- Kompakte Statistik-, Kontingent- & Archivstatus-Leiste -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" translate="no">
-                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1">
-                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Prüfungen diesen Monat</span>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-2xl font-extrabold font-mono text-sky-400">{{ monthly_used }}</span>
-                        <span class="text-xs text-slate-400">({{ inspections|length }} gesamt)</span>
-                    </div>
-                </div>
-
-                <div class="bg-slate-800 border {% if quota and not quota.can_record %}border-rose-500/50{% else %}border-emerald-500/40{% endif %} rounded-xl p-4 shadow-md flex flex-col justify-between gap-1.5">
-                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Aktuelles Kontingent</span>
-                    <p id="dashboardQuotaBadge" class="text-base font-extrabold {% if quota and not quota.can_record %}text-rose-300{% else %}text-emerald-400{% endif %} leading-snug">
-                        {{ quota.badge_text if quota else 'Verfügbare Prüfungen: 25' }}
-                    </p>
-                    <span class="text-[11px] text-slate-400">🛡️ {{ retention_days or 180 }}-Tage PayPal-Käuferschutz-Archiv aktiv</span>
-                </div>
-
-                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1.5">
-                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Kontostatus</span>
-                    <div class="flex items-center justify-between gap-2">
-                        <p id="dashboardPlanDisplay" class="text-sm font-bold text-white">Tarif: {{ plan_display or role }}</p>
-                        <span class="text-[11px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 px-2 py-0.5 rounded-full font-semibold shrink-0">Aktiv</span>
-                    </div>
                     <button
                         type="button"
-                        onclick="openTarifModal()"
-                        class="text-left text-xs text-sky-400 hover:text-sky-300 font-semibold transition cursor-pointer"
+                        onclick="switchSection('streitfall')"
+                        class="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer"
                     >
-                        💎 Tarife &amp; Kontingente ansehen →
+                        <span>⚖️</span>
+                        <span>Streitfall dokumentieren</span>
                     </button>
                 </div>
-            </div>
 
-            <!-- Kompakte Promo-Code & Empfehlungs-Leiste -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" translate="no">
-                <!-- Promo-Code einlösen -->
-                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 sm:p-5 shadow-md space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
-                            <span>🎟️</span>
-                            <span>Promo-Code einlösen</span>
-                        </h3>
-                        <span class="text-[11px] text-slate-400">Gratis-Prüfungen oder Pro-Tage</span>
-                    </div>
-                    <form id="promoRedeemForm" action="/api/promo/redeem" method="POST" onsubmit="return submitPromoCode(event)" class="flex flex-col sm:flex-row gap-2">
-                        <input
-                            type="text"
-                            id="promoCodeInput"
-                            name="code"
-                            required
-                            oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')"
-                            oninput="this.setCustomValidity('')"
-                            placeholder="z. B. PP-BETA50"
-                            autocomplete="off"
-                            class="flex-1 min-w-0 min-h-[48px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                        >
-                        <button
-                            type="submit"
-                            id="promoSubmitBtn"
-                            class="w-full sm:w-auto shrink-0 min-h-[48px] sm:min-h-0 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-4 py-2.5 sm:py-2 rounded-lg transition cursor-pointer"
-                        >
-                            Einlösen
-                        </button>
-                    </form>
-                    <div id="promoFeedback" class="hidden text-xs rounded-lg px-3 py-2 ppi-wrap-anywhere"></div>
-                </div>
-
-                <!-- Händler empfehlen (+15 Prüfungen) -->
-                <div class="bg-slate-800 border border-sky-500/30 rounded-xl p-4 sm:p-5 shadow-md space-y-2.5">
-                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <h3 class="text-sm font-bold text-sky-300 flex items-center gap-1.5">
-                            <span>🤝</span>
-                            <span>Händler empfehlen (+15 Prüfungen)</span>
-                        </h3>
-                        <span class="text-[11px] text-slate-400">
-                            Geworben: <strong class="text-slate-200">{{ referred_count }}</strong> · Boni: <strong class="text-emerald-400">{{ paid_referrals_count }}</strong>
-                        </span>
-                    </div>
-                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                        <div class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 sm:py-2 text-xs font-mono text-sky-300 ppi-wrap-anywhere sm:truncate select-all">
-                            {{ referral_url }}
-                        </div>
-                        <button
-                            type="button"
-                            id="copyReferralBtn"
-                            data-copy-value="{{ referral_url }}"
-                            onclick="copyReferralLink(this)"
-                            class="w-full sm:w-auto shrink-0 min-h-[48px] sm:min-h-0 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 text-xs sm:text-xs font-semibold px-3.5 py-2.5 sm:py-2 rounded-lg transition cursor-pointer"
-                        >
-                            🔗 Kopieren
-                        </button>
-                    </div>
-                    <p class="text-[11px] text-slate-400 leading-relaxed">
-                        Der Bonus von <strong class="text-emerald-300">+15 Prüfungen</strong> für beide Konten wird automatisch nach der <strong class="text-slate-200">3. dokumentierten Sendung</strong> Ihres geworbenen Händlers gutgeschrieben.
-                    </p>
-                </div>
-            </div>
-
-            <!-- Tab 1: Video-Aufnahme -->
-            <section id="section-aufnahme" class="space-y-6" translate="no">
-                <div>
-                    <h2 class="text-2xl font-bold text-white">Verpackungs-Dokumentation (Verkäufer)</h2>
-                    <p class="text-sm text-slate-400 mt-1">Erstellen Sie ein revisionssicheres digitales Verpackungszertifikat mit SHA-256-Siegel und 180-Tage-Archivierung.</p>
-                </div>
-
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl space-y-4">
-                    <div class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-                        <div>
-                            <p class="font-medium text-white">Neue Verpackungsaufnahme starten (Ein-Take-Verfahren)</p>
-                            <p class="text-xs text-slate-400 mt-0.5">Inkl. Sendungs- oder Auftragsnummer, optionalem Kundennamen, SHA-256-Hash &amp; Zertifikatslink (/report/...).</p>
-                        </div>
-                        <a href="/inspection" class="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg font-semibold transition shadow-md text-center shrink-0">
-                            Inspektion starten →
-                        </a>
-                    </div>
-
-                    {% if inspections|length > 0 %}
-                    <div class="flex items-center justify-between text-xs text-slate-400 pt-1">
-                        <span>Bereits dokumentierte Sendungen: <strong class="text-slate-200">{{ inspections|length }}</strong></span>
-                        <button type="button" onclick="switchSection('sendungen')" class="text-sky-400 hover:underline font-medium cursor-pointer">
-                            Zu meinen Sendungen &amp; Retouren-Check →
-                        </button>
-                    </div>
-                    {% endif %}
-                </div>
-            </section>
-
-            <!-- Tab 2: Meine Sendungen & Retouren-Check -->
-            <section id="section-sendungen" class="space-y-5 hidden" translate="no">
-                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-                    <div>
-                        <h2 class="text-2xl font-bold text-white">Meine Sendungen &amp; Zertifikate</h2>
-                        <p class="text-sm text-slate-400 mt-1">Übersicht aller versiegelten Versand- und Retouren-Nachweise.</p>
-                    </div>
-                    <a href="/inspection" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm px-4 py-2 rounded-lg font-medium transition w-fit">+ Neue Aufnahme</a>
-                </div>
-
-                <!-- Sofortsuche (JS-Filter ohne Neuladen) -->
-                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg space-y-2">
+                <!-- Sofortsuche nach Aufträgen & Sendungen -->
+                <div class="bg-slate-800 p-3.5 sm:p-4 rounded-xl border border-slate-700 shadow-lg space-y-2">
                     <div class="relative flex items-center">
                         <span class="absolute left-3.5 text-slate-400 pointer-events-none">🔍</span>
                         <input
                             type="text"
                             id="shipmentSearchInput"
                             oninput="filterShipments()"
-                            placeholder="Sofortsuche nach Kundenname, Bestellnummer, Sendungsnummer oder Datum (z. B. Mustermann, #4821, 29.11.2026)..."
+                            placeholder="Suche nach Kundenname, Bestell- oder Sendungsnummer..."
                             autocomplete="off"
                             class="w-full pl-10 pr-10 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
                         >
@@ -248,26 +144,27 @@
                             id="clearSearchBtn"
                             onclick="clearShipmentSearch()"
                             title="Suche zurücksetzen"
-                            class="hidden absolute right-3 text-slate-400 hover:text-white text-sm px-1.5 py-0.5 rounded cursor-pointer"
+                            class="hidden absolute right-2.5 text-slate-400 hover:text-white text-sm px-2 py-1 rounded cursor-pointer"
                         >
                             ✕
                         </button>
                     </div>
-                    <div class="flex justify-between items-center text-xs text-slate-400 px-0.5">
+                    <div class="flex flex-wrap justify-between items-center gap-1 text-xs text-slate-400 px-0.5">
                         <span id="searchCountLabel">{{ inspections|length }} {% if inspections|length == 1 %}Sendung{% else %}Sendungen{% endif %} angezeigt</span>
-                        <span>Filtert live nach Name, Sendungsnummer, Datum &amp; Retouren-Status</span>
+                        <span>Live-Filter · Name, Nummer, Datum &amp; Retoure</span>
                     </div>
                 </div>
 
-                <div id="shipmentsList" class="bg-slate-800 p-5 sm:p-6 rounded-xl border border-slate-700 shadow-xl space-y-3">
+                <!-- Sendungsliste -->
+                <div id="shipmentsList" class="bg-slate-800 p-3.5 sm:p-5 rounded-xl border border-slate-700 shadow-xl space-y-3">
                     {% for item in inspections %}
                     <div
-                        class="shipment-card p-4 bg-slate-900 rounded-xl border border-slate-700 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4"
+                        class="shipment-card p-3.5 sm:p-4 bg-slate-900 rounded-xl border border-slate-700 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3.5"
                         data-search="{{ (item.tracking_id ~ ' ' ~ (item.customer_ref or '') ~ ' ' ~ item.created_at.strftime('%d.%m.%Y %H:%M %Y-%m-%d') ~ ' ' ~ item.status ~ ' ' ~ ('retoure geprüft' if item.retoure_video_url else 'ohne retoure')) | lower }}"
                     >
                         <div class="space-y-1.5 min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
-                                <p class="font-mono font-bold text-white text-base break-all">#{{ item.tracking_id }}</p>
+                                <p class="font-mono font-bold text-white text-base ppi-wrap-anywhere">#{{ item.tracking_id }}</p>
                                 {% if item.status == 'disputed' %}
                                     <span class="text-xs bg-rose-500/15 text-rose-300 border border-rose-500/40 px-2.5 py-0.5 rounded-full font-medium">⚠️ Streitfall</span>
                                 {% else %}
@@ -280,13 +177,13 @@
                             </div>
 
                             {% if item.customer_ref %}
-                            <p class="text-xs text-sky-300 font-medium break-words">
+                            <p class="text-xs text-sky-300 font-medium ppi-wrap-anywhere">
                                 👤 {{ item.customer_ref }}
                             </p>
                             {% endif %}
 
                             <p class="text-xs text-slate-400">
-                                Versand erfasst: <span class="text-slate-300 font-mono">{{ item.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
+                                Versand: <span class="text-slate-300 font-mono">{{ item.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
                                 {% if item.retoure_created_at %}
                                     · Retoure: <span class="text-emerald-300 font-mono">{{ item.retoure_created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
                                 {% endif %}
@@ -297,24 +194,26 @@
                             {% if item.packing_video_url and not item.retoure_video_url %}
                             <a
                                 href="/inspection?mode=retoure&tracking_id={{ item.tracking_id | urlencode }}"
-                                class="text-xs bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 font-semibold px-3 py-2 rounded-lg transition"
+                                class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 font-semibold px-3 py-2 rounded-lg transition text-center"
                             >
-                                🔄 Retoure dokumentieren
+                                🔄 Retoure
                             </a>
                             {% endif %}
 
-                            <a href="/report/{{ item.tracking_id | urlencode }}" target="_blank" rel="noopener" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg transition">
+                            <a href="/report/{{ item.tracking_id | urlencode }}" target="_blank" rel="noopener" class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg transition text-center">
                                 📜 Zertifikat
                             </a>
-                            <a href="/api/qr/{{ item.tracking_id | urlencode }}?target=report" download="QR_{{ item.tracking_id }}.png" class="text-xs bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 px-3 py-2 rounded-lg transition">
+                            <a href="/api/qr/{{ item.tracking_id | urlencode }}?target=report" download="QR_{{ item.tracking_id }}.png" class="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 px-3 py-2 rounded-lg transition text-center">
                                 🏷️ QR
                             </a>
                         </div>
                     </div>
                     {% else %}
-                    <div class="text-center py-8 text-slate-400">
-                        <p class="mb-3">Sie haben noch keine Sendungen aufgezeichnet.</p>
-                        <a href="/inspection" class="text-sky-400 hover:underline text-sm font-medium">Erste Verpackungs-Inspektion starten →</a>
+                    <div class="text-center py-8 text-slate-400 space-y-3">
+                        <p class="text-sm">Sie haben noch keine Sendungen aufgezeichnet.</p>
+                        <a href="/inspection" class="inline-flex items-center justify-center min-h-[48px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                            Erste Verpackungs-Inspektion starten →
+                        </a>
                     </div>
                     {% endfor %}
 
@@ -325,100 +224,141 @@
                 </div>
             </section>
 
-            <!-- Tab 3: Streitfall dokumentieren -->
-            <section id="section-streitfall" class="space-y-6 hidden" translate="no">
-                <div>
-                    <h2 class="text-2xl font-bold text-white">Streitfall-Notiz im Zertifikat hinterlegen</h2>
-                    <p class="text-sm text-slate-400 mt-1">Markieren Sie eine Sendung bei einem laufenden PayPal-, eBay-, Klarna- oder Transport-Streitfall.</p>
+            <!-- Bereich: Streitfall dokumentieren -->
+            <section id="section-streitfall" class="space-y-4 hidden" translate="no">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-bold text-white">Streitfall-Notiz im Zertifikat hinterlegen</h2>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">Markieren Sie eine Sendung bei einem laufenden PayPal-, eBay-, Klarna- oder Transport-Streitfall.</p>
+                    </div>
+                    <button type="button" onclick="switchSection('uebersicht')" class="min-h-[44px] text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3.5 py-2 rounded-lg font-semibold cursor-pointer">
+                        ← Zurück zur Übersicht
+                    </button>
                 </div>
-                <form action="/api/dispute" method="POST" class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl space-y-4">
+                <form action="/api/dispute" method="POST" class="bg-slate-800 p-4 sm:p-6 rounded-xl border border-slate-700 shadow-xl space-y-4">
                     <div>
                         <label class="block text-sm font-medium text-slate-300 mb-1">Sendungs- oder Auftragsnummer</label>
-                        <input type="text" name="tracking_id" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. 00340434161094042557">
+                        <input type="text" name="tracking_id" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. 00340434161094042557">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-slate-300 mb-1">Beschreibung / Fallnummer</label>
-                        <textarea name="description" rows="3" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. PayPal-Fall #PP-..., Käufer behauptet leeres Paket / abweichende Rücksendung..."></textarea>
+                        <textarea name="description" rows="3" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. PayPal-Fall #PP-..., Käufer behauptet leeres Paket / abweichende Rücksendung..."></textarea>
                     </div>
                     <button type="submit" class="w-full min-h-[48px] bg-rose-600 hover:bg-rose-500 text-white font-semibold py-2.5 rounded-lg transition cursor-pointer">Streitfall-Notiz speichern</button>
                 </form>
             </section>
 
-            <!-- Tab 4: Tarif & Konto -->
-            <section id="section-tarif" class="space-y-6 hidden" translate="no">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 class="text-2xl font-bold text-white">Tarife &amp; Kontingente</h2>
-                        <p class="text-sm text-slate-400 mt-1">Aktuell geschlossene Beta-Phase: Erweitern Sie Ihr Kontingent kostenlos per Promo-Code oder Empfehlungslink.</p>
-                    </div>
-                    <button type="button" onclick="openTarifModal()" class="text-xs bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-semibold px-3.5 py-2 rounded-lg transition cursor-pointer">
-                        💎 Tarif-Übersicht öffnen
-                    </button>
-                </div>
-
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                    <div>
-                        <p class="text-lg font-bold text-sky-400">Aktueller Status: {{ plan_display or role }}</p>
-                        <p class="text-xs text-slate-300 mt-1 font-medium">{{ quota.badge_text if quota else '' }}</p>
-                        <p class="text-xs text-slate-400 mt-1">Inklusive SHA-256-Video-Versiegelung, RFC 3161 Zeitstempel, Retouren-Check und 180-Tage-Archivierung.</p>
-                    </div>
-                    <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-4 py-2 rounded-lg text-sm font-medium shrink-0">Aktiv</span>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div class="bg-slate-800 border border-emerald-500/45 rounded-xl p-5 space-y-2">
-                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Starter</span>
-                        <p class="text-2xl font-extrabold text-white">Gratis</p>
-                        <p class="text-sm font-semibold text-emerald-300">25 Prüfungen gratis</p>
-                        <p class="text-xs text-slate-400">Perfekt zum Einstieg · 180-Tage-Archiv, SHA-256, RFC 3161 &amp; DSGVO-Kopfschutz.</p>
-                    </div>
-                    <div class="bg-slate-800 border border-sky-500/40 rounded-xl p-5 space-y-2">
-                        <span class="text-xs font-bold uppercase tracking-wider text-sky-400">Pro</span>
-                        <p class="text-2xl font-extrabold text-white">19 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
-                        <p class="text-sm font-semibold text-sky-300">250 Prüfungen</p>
-                        <p class="text-xs text-slate-400">Für aktive eBay-, Kleinanzeigen- &amp; Online-Shop-Händler inkl. Retouren-Check.</p>
-                    </div>
-                    <div class="bg-slate-800 border border-indigo-500/40 rounded-xl p-5 space-y-2">
-                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">Business</span>
-                        <p class="text-2xl font-extrabold text-white">49 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
-                        <p class="text-sm font-semibold text-indigo-300">1.000 Prüfungen</p>
-                        <p class="text-xs text-slate-400">Für Vielversender &amp; Versandteams mit hohem Paketvolumen.</p>
-                    </div>
-                </div>
-            </section>
-
         </div>
     </main>
 
-    <!-- Modal: Tarife & Kontingente -->
-    <div id="tarifModal" class="hidden fixed inset-0 z-[1050] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" translate="no" onclick="if (event.target === this) closeTarifModal()">
-        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-5">
-            <div class="flex items-start justify-between gap-4 border-b border-slate-700 pb-4">
+    <!-- Zentrales Modal: Tarife, Kontingent, Promo-Code & Empfehlungslink -->
+    <div id="tarifModal" class="hidden fixed inset-0 z-[10000] bg-slate-950/85 backdrop-blur-sm items-center justify-center p-3 sm:p-4" translate="no" onclick="if (event.target === this) closeTarifModal()">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl space-y-5">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-700 pb-3.5">
                 <div>
-                    <h3 class="text-xl font-bold text-white">💎 Tarife &amp; Kontingente</h3>
-                    <p class="text-xs text-slate-400 mt-1">Transparente Kontingente für professionelle Online-Händler</p>
+                    <h3 class="text-lg sm:text-xl font-bold text-white">💎 Tarife &amp; Promo-Code</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Kontingent, Gutscheincode einlösen &amp; Händler empfehlen</p>
                 </div>
-                <button type="button" onclick="closeTarifModal()" class="text-slate-400 hover:text-white text-lg px-2 py-1 rounded cursor-pointer">✕</button>
+                <button type="button" onclick="closeTarifModal()" aria-label="Schließen" class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-lg rounded-xl cursor-pointer">✕</button>
             </div>
 
-            <div class="bg-emerald-500/10 border border-emerald-500/40 rounded-xl p-4 text-xs sm:text-sm text-emerald-200 leading-relaxed">
-                <strong>🚀 Aktuell geschlossene Beta-Phase:</strong> Erweitern Sie Ihr Kontingent kostenlos per <strong>Promo-Code</strong> oder <strong>Empfehlungslink</strong> (+15 Prüfungen nach der 3. Sendung eines geworbenen Händlers).
+            <!-- Aktueller Kontingent- & Archivstatus -->
+            <div id="modalQuotaBox" class="bg-slate-900 border {% if quota and not quota.can_record %}border-rose-500/50{% else %}border-emerald-500/40{% endif %} rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-1">
+                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Ihr aktuelles Kontingent</span>
+                    <p id="modalQuotaBadge" class="text-base font-extrabold {% if quota and not quota.can_record %}text-rose-300{% else %}text-emerald-400{% endif %}">
+                        {{ quota.badge_text if quota else 'Verfügbare Prüfungen: 25' }}
+                    </p>
+                    <p class="text-[11px] text-slate-400">
+                        🛡️ {{ retention_days or 180 }}-Tage PayPal-Käuferschutz-Archiv aktiv · Diesen Monat: <strong class="text-slate-200">{{ monthly_used }}</strong> Prüfungen
+                    </p>
+                </div>
+                <span id="modalPlanDisplay" class="text-xs bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 px-3 py-1.5 rounded-full font-semibold w-fit shrink-0">
+                    {{ plan_display or role }}
+                </span>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div class="bg-slate-900 border border-emerald-500/45 rounded-xl p-4 space-y-1.5">
+            <!-- Promo-Code einlösen -->
+            <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span>🎟️</span>
+                        <span>Promo-Code einlösen</span>
+                    </h4>
+                    <span class="text-[11px] text-slate-400">Gratis-Prüfungen oder Pro-Tage</span>
+                </div>
+                <form id="promoRedeemForm" action="/api/promo/redeem" method="POST" onsubmit="return submitPromoCode(event)" class="flex flex-col sm:flex-row gap-2">
+                    <input
+                        type="text"
+                        id="promoCodeInput"
+                        name="code"
+                        required
+                        oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')"
+                        oninput="this.setCustomValidity('')"
+                        placeholder="z. B. PP-BETA50"
+                        autocomplete="off"
+                        class="flex-1 min-w-0 min-h-[48px] px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-sm font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    >
+                    <button
+                        type="submit"
+                        id="promoSubmitBtn"
+                        class="w-full sm:w-auto shrink-0 min-h-[48px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition cursor-pointer"
+                    >
+                        Einlösen
+                    </button>
+                </form>
+                <div id="promoFeedback" class="hidden text-xs rounded-lg px-3 py-2 ppi-wrap-anywhere"></div>
+            </div>
+
+            <!-- Händler empfehlen (+15 Prüfungen) -->
+            <div class="bg-slate-900 border border-sky-500/35 rounded-xl p-4 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="text-sm font-bold text-sky-300 flex items-center gap-1.5">
+                        <span>🤝</span>
+                        <span>Händler empfehlen (+15 Prüfungen)</span>
+                    </h4>
+                    <span class="text-[11px] text-slate-400">
+                        Geworben: <strong class="text-slate-200">{{ referred_count }}</strong> · Boni: <strong class="text-emerald-400">{{ paid_referrals_count }}</strong>
+                    </span>
+                </div>
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <div class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-xs font-mono text-sky-300 ppi-wrap-anywhere select-all">
+                        {{ referral_url }}
+                    </div>
+                    <button
+                        type="button"
+                        id="copyReferralBtn"
+                        data-copy-value="{{ referral_url }}"
+                        onclick="copyReferralLink(this)"
+                        class="w-full sm:w-auto shrink-0 min-h-[48px] bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 text-xs font-semibold px-4 py-2.5 rounded-lg transition cursor-pointer"
+                    >
+                        🔗 Kopieren
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    Der Bonus von <strong class="text-emerald-300">+15 Prüfungen</strong> für beide Konten wird automatisch nach der <strong class="text-slate-200">3. dokumentierten Sendung</strong> Ihres geworbenen Händlers gutgeschrieben.
+                </p>
+            </div>
+
+            <!-- Tarif-Übersicht (Beta-Phase) -->
+            <div class="bg-emerald-500/10 border border-emerald-500/40 rounded-xl p-3.5 text-xs text-emerald-200 leading-relaxed">
+                <strong>🚀 Aktuell geschlossene Beta-Phase:</strong> Erweitern Sie Ihr Kontingent kostenlos per <strong>Promo-Code</strong> oder <strong>Empfehlungslink</strong>.
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="bg-slate-900 border border-emerald-500/45 rounded-xl p-4 space-y-1">
                     <span class="text-xs uppercase font-bold tracking-wider text-emerald-400">Starter</span>
                     <p class="text-2xl font-extrabold text-white">0 €</p>
                     <p class="text-xs font-semibold text-emerald-300">25 Prüfungen gratis</p>
                     <p class="text-[11px] text-slate-400 pt-1">Direkt nach Registrierung verfügbar.</p>
                 </div>
-                <div class="bg-slate-900 border border-sky-500/40 rounded-xl p-4 space-y-1.5">
+                <div class="bg-slate-900 border border-sky-500/40 rounded-xl p-4 space-y-1">
                     <span class="text-xs uppercase font-bold tracking-wider text-sky-400">Pro</span>
                     <p class="text-2xl font-extrabold text-white">19 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
                     <p class="text-xs font-semibold text-sky-300">250 Prüfungen</p>
                     <p class="text-[11px] text-slate-400 pt-1">Geplant ab regulärem Marktstart.</p>
                 </div>
-                <div class="bg-slate-900 border border-indigo-500/40 rounded-xl p-4 space-y-1.5">
+                <div class="bg-slate-900 border border-indigo-500/40 rounded-xl p-4 space-y-1">
                     <span class="text-xs uppercase font-bold tracking-wider text-indigo-300">Business</span>
                     <p class="text-2xl font-extrabold text-white">49 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
                     <p class="text-xs font-semibold text-indigo-300">1.000 Prüfungen</p>
@@ -426,8 +366,8 @@
                 </div>
             </div>
 
-            <div class="flex justify-end pt-2">
-                <button type="button" onclick="closeTarifModal()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition cursor-pointer">
+            <div class="flex justify-end pt-1">
+                <button type="button" onclick="closeTarifModal()" class="w-full sm:w-auto min-h-[48px] bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition cursor-pointer">
                     Schließen
                 </button>
             </div>
@@ -436,11 +376,10 @@
 
     <script>
         function switchSection(sectionId) {
-            const sections = ['aufnahme', 'sendungen', 'streitfall', 'tarif'];
+            const sections = ['uebersicht', 'streitfall'];
             sections.forEach(id => {
                 const sec = document.getElementById('section-' + id);
                 const nav = document.getElementById('nav-' + id);
-                const mnav = document.getElementById('mnav-' + id);
                 const active = (id === sectionId);
                 if (sec) sec.classList.toggle('hidden', !active);
                 if (nav) {
@@ -450,15 +389,6 @@
                     } else {
                         nav.classList.remove('bg-indigo-600', 'text-white');
                         nav.classList.add('text-slate-400', 'hover:bg-slate-700', 'hover:text-white');
-                    }
-                }
-                if (mnav) {
-                    if (active) {
-                        mnav.classList.add('bg-indigo-600', 'text-white');
-                        mnav.classList.remove('text-slate-300', 'bg-slate-900/60', 'border', 'border-slate-700');
-                    } else {
-                        mnav.classList.remove('bg-indigo-600', 'text-white');
-                        mnav.classList.add('text-slate-300', 'bg-slate-900/60', 'border', 'border-slate-700');
                     }
                 }
             });
@@ -511,13 +441,25 @@
 
         function openTarifModal() {
             const m = document.getElementById('tarifModal');
-            if (m) m.classList.remove('hidden');
+            if (m) {
+                m.classList.remove('hidden');
+                m.classList.add('flex');
+            }
         }
 
         function closeTarifModal() {
             const m = document.getElementById('tarifModal');
-            if (m) m.classList.add('hidden');
+            if (m) {
+                m.classList.add('hidden');
+                m.classList.remove('flex');
+            }
         }
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeTarifModal();
+            }
+        });
 
         async function copyReferralLink(btnEl) {
             const url = btnEl?.dataset.copyValue || '';
@@ -556,7 +498,7 @@
 
             btn.disabled = true;
             btn.textContent = 'Prüfe...';
-            fb.className = 'hidden text-xs rounded-lg px-3 py-2';
+            fb.className = 'hidden text-xs rounded-lg px-3 py-2 ppi-wrap-anywhere';
 
             try {
                 const fd = new FormData();
@@ -566,35 +508,38 @@
 
                 if (!res.ok) {
                     fb.textContent = '⚠️ ' + (data.detail || 'Promo-Code konnte nicht eingelöst werden.');
-                    fb.className = 'text-xs rounded-lg px-3 py-2 bg-rose-500/15 border border-rose-500/45 text-rose-300';
+                    fb.className = 'text-xs rounded-lg px-3 py-2 ppi-wrap-anywhere bg-rose-500/15 border border-rose-500/45 text-rose-300';
                     return false;
                 }
 
                 fb.textContent = '✅ ' + (data.message || 'Promo-Code erfolgreich eingelöst!');
-                fb.className = 'text-xs rounded-lg px-3 py-2 bg-emerald-500/15 border border-emerald-500/45 text-emerald-300';
+                fb.className = 'text-xs rounded-lg px-3 py-2 ppi-wrap-anywhere bg-emerald-500/15 border border-emerald-500/45 text-emerald-300';
                 input.value = '';
 
                 if (data.quota) {
-                    const badgeEl = document.getElementById('dashboardQuotaBadge');
-                    const planEl = document.getElementById('dashboardPlanDisplay');
-                    const mobPill = document.getElementById('mobileQuotaPill');
-                    if (badgeEl && data.quota.badge_text) {
-                        badgeEl.textContent = data.quota.badge_text;
-                        badgeEl.classList.remove('text-rose-300');
-                        badgeEl.classList.add('text-emerald-400');
+                    ['drawerQuotaBadge', 'sidebarQuotaBadge', 'modalQuotaBadge'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el && data.quota.badge_text) {
+                            el.textContent = data.quota.badge_text;
+                            el.classList.remove('text-rose-300');
+                            el.classList.add('text-emerald-400');
+                        }
+                    });
+                    const drawerCard = document.getElementById('drawerQuotaCard');
+                    if (drawerCard) drawerCard.classList.toggle('exhausted', !data.quota.can_record);
+
+                    const modalPlan = document.getElementById('modalPlanDisplay');
+                    if (modalPlan && data.quota.plan_display) {
+                        modalPlan.textContent = data.quota.plan_display;
                     }
-                    if (planEl && data.quota.plan_display) {
-                        planEl.textContent = 'Tarif: ' + data.quota.plan_display;
-                    }
-                    if (mobPill && data.quota.mobile_badge) {
-                        mobPill.textContent = data.quota.mobile_badge;
-                        mobPill.title = data.quota.badge_text || '';
-                        mobPill.classList.toggle('exhausted', !data.quota.can_record);
+                    const headerPlan = document.getElementById('headerPlanDisplay');
+                    if (headerPlan && data.quota.plan_display) {
+                        headerPlan.textContent = 'Tarif: ' + data.quota.plan_display;
                     }
                 }
             } catch (err) {
                 fb.textContent = '⚠️ Netzwerkfehler beim Einlösen. Bitte erneut versuchen.';
-                fb.className = 'text-xs rounded-lg px-3 py-2 bg-rose-500/15 border border-rose-500/45 text-rose-300';
+                fb.className = 'text-xs rounded-lg px-3 py-2 ppi-wrap-anywhere bg-rose-500/15 border border-rose-500/45 text-rose-300';
             } finally {
                 btn.disabled = false;
                 btn.textContent = 'Einlösen';

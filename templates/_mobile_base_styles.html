@@ -1,8 +1,20 @@
 <style>
-    /* Globale Mobile-First-Schutzregeln (kein horizontales Scrollen, kein Auto-Zoom) */
+    /* Globale Mobile-First-Schutzregeln (kein Desktop-Viewport, kein horizontales Scrollen, kein Auto-Zoom) */
+    *, *::before, *::after {
+        box-sizing: border-box;
+    }
+
     html, body {
-        max-width: 100%;
+        width: 100%;
+        max-width: 100vw;
         overflow-x: hidden;
+        box-sizing: border-box;
+        margin: 0;
+    }
+
+    main, section, header, footer, .container {
+        max-width: 100%;
+        box-sizing: border-box;
     }
 
     html.ppi-drawer-open,
@@ -20,45 +32,52 @@
         word-break: break-word;
     }
 
-    @media (max-width: 767.98px) {
-        input, select, textarea {
-            font-size: 16px !important;
-        }
-        .ppi-touch-btn {
-            min-height: 48px !important;
-        }
-        .ppi-mobile-full {
-            width: 100% !important;
-            min-height: 48px !important;
-        }
-        .ppi-desktop-only {
-            display: none !important;
-        }
-    }
-
-    /* Mobile Topbar & Ausfahrbares Burger-Menü (< 768px) */
-    .ppi-mobile-topbar {
-        display: none;
-    }
-    .ppi-drawer-backdrop {
-        display: none;
-    }
+    /* Mobile Topbar & Ausfahrbares Burger-Menü (standardmäßig auf Desktop > 768px verborgen) */
+    .ppi-mobile-topbar,
+    .ppi-drawer-backdrop,
     .ppi-drawer {
         display: none;
     }
 
-    @media (max-width: 767.98px) {
+    @media (max-width: 768px) {
+        html, body {
+            width: 100% !important;
+            max-width: 100vw !important;
+            overflow-x: hidden !important;
+        }
+
+        input, select, textarea {
+            font-size: 16px !important;
+        }
+
+        .ppi-touch-btn {
+            min-height: 48px !important;
+        }
+
+        .ppi-mobile-full {
+            width: 100% !important;
+            min-height: 48px !important;
+        }
+
+        /* Desktop-Navigation & Desktop-Sidebar auf Smartphones (<= 768px) garantiert ausblenden */
+        .ppi-desktop-only,
+        .ppi-desktop-nav {
+            display: none !important;
+        }
+
         .ppi-mobile-topbar {
-            display: grid;
-            grid-template-columns: 44px 1fr auto;
+            display: grid !important;
+            grid-template-columns: 44px 1fr 44px;
             align-items: center;
             gap: 8px;
             position: sticky;
             top: 0;
-            z-index: 900;
+            z-index: 9000;
             width: 100%;
-            min-height: 58px;
-            padding: 7px 12px;
+            max-width: 100vw;
+            height: 56px;
+            min-height: 56px;
+            padding: 6px 12px;
             background: #0f172a;
             border-bottom: 1px solid #1e293b;
             box-shadow: 0 4px 14px rgba(2, 6, 23, 0.45);
@@ -91,11 +110,11 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 6px;
+            gap: 7px;
             text-decoration: none;
             color: #38bdf8;
             font-weight: 800;
-            font-size: 0.92rem;
+            font-size: 0.96rem;
             letter-spacing: 0.01em;
             white-space: nowrap;
             overflow: hidden;
@@ -106,45 +125,24 @@
             background: rgba(34, 197, 94, 0.16);
             border: 1px solid #22c55e;
             color: #4ade80;
-            font-size: 0.65rem;
+            font-size: 0.68rem;
             font-weight: 900;
-            padding: 2px 5px;
+            padding: 2px 6px;
             border-radius: 5px;
             flex-shrink: 0;
         }
 
-        .ppi-mobile-right {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            min-width: 44px;
-        }
-        .ppi-mobile-quota-pill {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            padding: 5px 9px;
-            border-radius: 999px;
-            font-size: 0.72rem;
-            font-weight: 800;
-            white-space: nowrap;
-            text-decoration: none;
-            border: 1px solid rgba(34, 197, 94, 0.45);
-            background: rgba(34, 197, 94, 0.14);
-            color: #86efac;
-        }
-        .ppi-mobile-quota-pill.exhausted {
-            border-color: rgba(239, 68, 68, 0.55);
-            background: rgba(239, 68, 68, 0.16);
-            color: #fecaca;
+        .ppi-mobile-spacer {
+            width: 44px;
+            height: 44px;
         }
 
         .ppi-drawer-backdrop {
-            display: block;
+            display: block !important;
             position: fixed;
             inset: 0;
-            z-index: 999;
-            background: rgba(2, 6, 23, 0.74);
+            z-index: 9998;
+            background: rgba(2, 6, 23, 0.76);
             backdrop-filter: blur(2px);
             opacity: 0;
             pointer-events: none;
@@ -156,7 +154,7 @@
         }
 
         .ppi-drawer {
-            display: flex;
+            display: flex !important;
             flex-direction: column;
             position: fixed;
             top: 0;
@@ -164,11 +162,11 @@
             bottom: 0;
             width: 280px;
             max-width: 82vw;
-            z-index: 1000;
+            z-index: 9999;
             background: #0f172a;
             border-right: 1px solid #334155;
-            box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65);
-            transform: translateX(-104%);
+            box-shadow: 12px 0 36px rgba(0, 0, 0, 0.68);
+            transform: translateX(-105%);
             transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
@@ -182,7 +180,8 @@
             align-items: center;
             justify-content: space-between;
             gap: 10px;
-            padding: 14px 14px 14px 16px;
+            padding: 10px 12px 10px 16px;
+            min-height: 56px;
             border-bottom: 1px solid #1e293b;
             background: #0b1120;
         }
@@ -203,24 +202,49 @@
             font-weight: 700;
             cursor: pointer;
         }
-        .ppi-drawer-user {
-            padding: 10px 16px;
-            font-size: 0.74rem;
+
+        .ppi-drawer-quota-card {
+            margin: 12px 12px 4px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: #1e293b;
+            border: 1px solid rgba(34, 197, 94, 0.4);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .ppi-drawer-quota-card.exhausted {
+            border-color: rgba(239, 68, 68, 0.55);
+            background: rgba(127, 29, 29, 0.25);
+        }
+        .ppi-drawer-quota-label {
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
             color: #94a3b8;
-            border-bottom: 1px solid #1e293b;
+            font-weight: 700;
+        }
+        .ppi-drawer-quota-value {
+            font-size: 0.9rem;
+            font-weight: 800;
+            color: #4ade80;
+            line-height: 1.3;
+        }
+        .ppi-drawer-quota-card.exhausted .ppi-drawer-quota-value {
+            color: #fca5a5;
+        }
+        .ppi-drawer-quota-email {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            margin-top: 2px;
             overflow-wrap: anywhere;
         }
-        .ppi-drawer-user strong {
-            display: block;
-            color: #e2e8f0;
-            font-size: 0.8rem;
-            margin-top: 2px;
-        }
+
         .ppi-drawer-nav {
             display: flex;
             flex-direction: column;
             gap: 4px;
-            padding: 12px 10px;
+            padding: 10px 10px;
         }
         .ppi-drawer-item {
             display: flex;
@@ -249,6 +273,11 @@
             background: rgba(56, 189, 248, 0.14);
             border-color: rgba(56, 189, 248, 0.35);
             color: #7dd3fc;
+        }
+        .ppi-drawer-item.primary {
+            background: rgba(79, 70, 229, 0.25);
+            border-color: rgba(99, 102, 241, 0.5);
+            color: #e0e7ff;
         }
         .ppi-drawer-item.admin {
             background: rgba(34, 197, 94, 0.12);

@@ -1,4 +1,4 @@
-<!-- Mobile Topbar (< 768px) -->
+<!-- Kompakte Mobile Topbar (<= 768px, height: 56px) -->
 <div class="ppi-mobile-topbar no-print" translate="no">
     <button
         type="button"
@@ -14,22 +14,10 @@
 
     <a href="/app" class="ppi-mobile-brand" title="PackProof Inspection">
         <span class="ppi-mobile-brand-badge">PPI</span>
-        <span>PackProof Inspection</span>
+        <span>PackProof</span>
     </a>
 
-    <div class="ppi-mobile-right">
-        {% if drawer_show_quota and quota %}
-        <button
-            type="button"
-            id="mobileQuotaPill"
-            onclick="{% if drawer_page == 'dashboard' %}openTarifModal(){% else %}window.location.href='/app?open=tarife'{% endif %}"
-            class="ppi-mobile-quota-pill {% if not quota.can_record %}exhausted{% endif %}"
-            title="{{ quota.badge_text }}"
-        >
-            {{ quota.mobile_badge }}
-        </button>
-        {% endif %}
-    </div>
+    <div class="ppi-mobile-spacer" aria-hidden="true"></div>
 </div>
 
 <!-- Dunkler Hintergrund (Backdrop) -->
@@ -40,7 +28,7 @@
     aria-hidden="true"
 ></div>
 
-<!-- Ausfahrbares Seitenmenü (Links, max 82vw, z-index 1000) -->
+<!-- Ausfahrbares Seitenmenü (Links, 280px, max 82vw, z-index 9999) -->
 <aside
     id="ppiMobileDrawer"
     class="ppi-drawer no-print"
@@ -51,9 +39,9 @@
     translate="no"
 >
     <div class="ppi-drawer-header">
-        <a href="/" class="ppi-mobile-brand" style="justify-content:flex-start;">
+        <a href="/app" class="ppi-mobile-brand" style="justify-content:flex-start;">
             <span class="ppi-mobile-brand-badge">PPI</span>
-            <span>PackProof Inspection</span>
+            <span>PackProof</span>
         </a>
         <button
             type="button"
@@ -66,21 +54,24 @@
     </div>
 
     {% if user %}
-    <div class="ppi-drawer-user">
-        Angemeldet als:
-        <strong>{{ user.email }}</strong>
+    <div id="drawerQuotaCard" class="ppi-drawer-quota-card {% if quota and not quota.can_record %}exhausted{% endif %}">
+        <span class="ppi-drawer-quota-label">Ihr Kontingent</span>
+        <span id="drawerQuotaBadge" class="ppi-drawer-quota-value">
+            {{ quota.badge_text if quota else 'Verfügbare Prüfungen: 25' }}
+        </span>
+        <span class="ppi-drawer-quota-email">{{ user.email }}</span>
     </div>
     {% endif %}
 
     <nav class="ppi-drawer-nav">
+        <a href="/inspection" class="ppi-drawer-item primary {% if drawer_page == 'inspection' %}active{% endif %}">
+            <span>📹</span>
+            <span>Neue Sendung prüfen</span>
+        </a>
+
         <a href="/app" class="ppi-drawer-item {% if drawer_page == 'dashboard' %}active{% endif %}">
             <span>🏠</span>
             <span>Übersicht</span>
-        </a>
-
-        <a href="/inspection" class="ppi-drawer-item {% if drawer_page == 'inspection' %}active{% endif %}">
-            <span>📹</span>
-            <span>Neue Sendung prüfen</span>
         </a>
 
         {% if drawer_page == 'dashboard' %}
@@ -90,12 +81,12 @@
             onclick="closePpiDrawer(); if (typeof openTarifModal === 'function') openTarifModal();"
         >
             <span>💎</span>
-            <span>Tarife &amp; Kontingente</span>
+            <span>Tarife &amp; Promo-Code</span>
         </button>
         {% else %}
         <a href="/app?open=tarife" class="ppi-drawer-item">
             <span>💎</span>
-            <span>Tarife &amp; Kontingente</span>
+            <span>Tarife &amp; Promo-Code</span>
         </a>
         {% endif %}
 

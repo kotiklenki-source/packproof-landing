@@ -1637,6 +1637,7 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
         name="report.html",
         context={
             "user": current_user,
+            "quota": get_user_quota_summary(current_user) if current_user else None,
             "inspection": inspection,
             "certificate_id": certificate_id,
             "certificate_url": certificate_url,
@@ -1686,7 +1687,7 @@ async def admin_panel(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(
         request=request,
         name="admin.html",
-        context={"user": admin_user, "inspections": all_inspections, "users": all_users},
+        context={"user": admin_user, "quota": get_user_quota_summary(admin_user), "inspections": all_inspections, "users": all_users},
     )
 
 
@@ -1737,6 +1738,7 @@ async def admin_promos_page(
         name="admin_promos.html",
         context={
             "user": admin_user,
+            "quota": get_user_quota_summary(admin_user),
             "admin_email": admin_user.email,
             "promos": promos,
             "user_rows": user_rows,
