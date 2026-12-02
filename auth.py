@@ -13,12 +13,23 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from sqlalchemy.orm import Session
 
-from app import get_db, User, SECRET_KEY, APP_BASE_URL
+from urllib.parse import quote
+
+from app import (
+    get_db,
+    User,
+    SECRET_KEY,
+    APP_BASE_URL,
+    STARTER_CREDITS,
+    REFERRAL_BONUS_CREDITS,
+    REFERRAL_TRIGGER_UPLOADS,
+    generate_referral_code,
+)
 
 router = APIRouter(tags=["auth"])
 templates = Jinja2Templates(directory="templates")
 
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@packproof.de").lower()
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 MAIL_FROM = os.getenv("MAIL_FROM", "PackProof Inspection <noreply@packproofinspection.com>")
 
@@ -124,26 +135,100 @@ def send_email_via_resend(to_email: str, subject: str, html_body: str) -> None:
         print(f"[MAIL ERROR] Fehler an {to_email}: {e}")
 
 
-def send_welcome_email(to_email: str) -> None:
+def build_welcome_email_html(to_email: str, referral_code: str) -> str:
     dashboard_url = f"{APP_BASE_URL.rstrip('/')}/app"
-    html = f"""
-    <div style="font-family: Arial, sans-serif; background-color: #0f172a; color: #f8fafc; padding: 32px; border-radius: 12px; max-width: 520px; margin: 0 auto;">
-        <h2 style="color: #38bdf8; margin-top: 0;">Willkommen bei PackProof Inspection!</h2>
-        <p style="color: #cbd5e1; line-height: 1.5;">
-            Ihr Konto (<b>{to_email}</b>) wurde erfolgreich erstellt. Sie können ab sofort rechtssichere Verpackungs- und Auspacknachweise mit SHA-256-Versiegelung erstellen.
-        </p>
-        <div style="background-color: #1e293b; border: 1px solid #334155; padding: 14px; border-radius: 8px; margin: 20px 0; font-size: 14px; color: #cbd5e1;">
-            <b>Ihr aktueller Tarif:</b> Free (bis zu 10 Prüfungen/Monat, 30 Tage Speicherdauer)
-        </div>
-        <a href="{dashboard_url}" style="display: inline-block; background-color: #22c55e; color: #0f172a; font-weight: bold; text-decoration: none; padding: 12px 22px; border-radius: 8px;">
-            Zum Dashboard öffnen →
-        </a>
-        <p style="font-size: 12px; color: #64748b; margin-top: 28px;">
-            PackProof Inspection · Visuelle Verpackungssicherung
-        </p>
-    </div>
+    inspection_url = f"{APP_BASE_URL.rstrip('/')}/inspection"
+    referral_url = f"{APP_BASE_URL.rstrip('/')}/login?ref={quote(referral_code or '', safe='')}"
+    return f"""
+    <!DOCTYPE html>
+    <html lang="de">
+    <body style="margin:0; padding:24px 12px; background-color:#0b1222; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color:#f8fafc;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px; margin:0 auto; background-color:#0f172a; border:1px solid #334155; border-radius:16px; overflow:hidden;">
+            <tr>
+                <td style="background-color:#1e293b; border-bottom:1px solid #334155; padding:22px 28px;">
+                    <table role="presentation" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td style="background-color:#052e16; border:1px solid #22c55e; color:#4ade80; font-weight:900; font-size:13px; letter-spacing:1px; padding:5px 10px; border-radius:6px;">
+                                PPI
+                            </td>
+                            <td style="padding-left:12px; font-size:20px; font-weight:800; color:#38bdf8; letter-spacing:0.3px;">
+                                PackProof Inspection
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+            <tr>
+                <td style="padding:28px;">
+                    <h1 style="margin:0 0 12px 0; font-size:22px; color:#ffffff; line-height:1.3;">
+                        Herzlich willkommen bei PackProof Inspection!
+                    </h1>
+                    <p style="margin:0 0 18px 0; font-size:14px; color:#cbd5e1; line-height:1.6;">
+                        Herzlichen Glückwunsch — Ihr Händlerkonto (<strong style="color:#ffffff;">{to_email}</strong>) ist ab sofort aktiv.
+                        Ab jetzt sichern Sie Ihren Warenausgang und Ihre Retouren-Eingangsprüfungen fälschungssicher mit
+                        <strong>SHA-256-Fingerabdruck</strong>, unabhängigem <strong>RFC 3161 Zeitstempel</strong> und
+                        <strong>180-Tage PayPal-Käuferschutz-Archiv</strong>.
+                    </p>
+
+                    <div style="background-color:#1e293b; border:1px solid #22c55e; border-radius:12px; padding:16px 18px; margin:0 0 22px 0;">
+                        <div style="font-size:12px; text-transform:uppercase; letter-spacing:0.8px; color:#4ade80; font-weight:700; margin-bottom:4px;">
+                            Ihr kostenloses Startguthaben
+                        </div>
+                        <div style="font-size:18px; font-weight:800; color:#ffffff;">
+                            {STARTER_CREDITS} kostenlose Prüfungen zum Start
+                        </div>
+                        <div style="font-size:13px; color:#94a3b8; margin-top:4px;">
+                            Inklusive 180-Tage-Cloud-Archiv, lokalem DSGVO-Gesichtsschutz (ohne Ton) und sofort teilbarem Verkäuferzertifikat.
+                        </div>
+                    </div>
+
+                    <div style="background-color:#1e293b; border:1px solid #334155; border-radius:12px; padding:18px; margin:0 0 22px 0;">
+                        <div style="font-size:13px; font-weight:700; color:#38bdf8; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:10px;">
+                            So starten Sie in 3 einfachen Schritten
+                        </div>
+                        <ol style="margin:0; padding-left:18px; color:#cbd5e1; font-size:13px; line-height:1.65;">
+                            <li style="margin-bottom:6px;"><strong style="color:#ffffff;">Sendung erfassen:</strong> Sendungs- oder Auftragsnummer (optional mit Kundenname) eingeben.</li>
+                            <li style="margin-bottom:6px;"><strong style="color:#ffffff;">Live verpacken:</strong> Ware und Etikett direkt im Browser aufnehmen — ohne Ton und mit automatischer Kopf-Mosaikierung.</li>
+                            <li><strong style="color:#ffffff;">Zertifikat teilen:</strong> Bei Streitfällen (PayPal, eBay, Kleinanzeigen, Klarna, DHL, Hermes) einfach Ihren Zertifikatslink <code>/report/...</code> inkl. <code>.tsr</code>-Token einreichen.</li>
+                        </ol>
+                    </div>
+
+                    <div style="text-align:center; margin:0 0 24px 0;">
+                        <a href="{inspection_url}" style="display:inline-block; background-color:#22c55e; color:#052e16; font-weight:800; font-size:14px; text-decoration:none; padding:13px 26px; border-radius:10px; margin-right:8px;">
+                            Erste Sendung dokumentieren →
+                        </a>
+                        <a href="{dashboard_url}" style="display:inline-block; background-color:#334155; color:#f8fafc; font-weight:700; font-size:14px; text-decoration:none; padding:13px 20px; border-radius:10px; margin-top:8px;">
+                            Zum Dashboard
+                        </a>
+                    </div>
+
+                    <div style="background-color:#0b1222; border:1px solid #38bdf8; border-radius:12px; padding:16px 18px;">
+                        <div style="font-size:13px; font-weight:700; color:#38bdf8; margin-bottom:6px;">
+                            🤝 Händler empfehlen &amp; +{REFERRAL_BONUS_CREDITS} Gratis-Prüfungen sichern
+                        </div>
+                        <p style="margin:0 0 10px 0; font-size:12px; color:#94a3b8; line-height:1.5;">
+                            Teilen Sie Ihren persönlichen Empfehlungslink mit Händler-Kollegen. Sobald ein geworbener Händler seine {REFERRAL_TRIGGER_UPLOADS}. Sendung dokumentiert, erhalten <strong>beide Konten automatisch +{REFERRAL_BONUS_CREDITS} Prüfungen</strong> gutgeschrieben:
+                        </p>
+                        <div style="background-color:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-family:monospace; font-size:12px; color:#7dd3fc; word-break:break-all;">
+                            {referral_url}
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td style="background-color:#1e293b; border-top:1px solid #334155; padding:16px 28px; text-align:center; font-size:11px; color:#64748b;">
+                    PackProof Inspection (PPI) · Revisionssicherer Verkäufernachweis · https://packproofinspection.com
+                </td>
+            </tr>
+        </table>
+    </body>
+    </html>
     """
-    send_email_via_resend(to_email, "Willkommen bei PackProof Inspection", html)
+
+
+def send_welcome_email(to_email: str, referral_code: str = "") -> None:
+    html = build_welcome_email_html(to_email, referral_code)
+    send_email_via_resend(to_email, "Willkommen bei PackProof Inspection — Ihre 25 Gratis-Prüfungen", html)
 
 
 def send_reset_email(to_email: str, reset_url: str) -> None:
@@ -183,13 +268,24 @@ def verify_reset_token(token: str, db: Session) -> User | None:
 # ANMELDUNG & REGISTRIERUNG (/login)
 # ==========================================
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request, error: str = None, success: str = None):
+async def login_page(request: Request, error: str = None, success: str = None, ref: str = None):
     if request.session.get("user_id"):
         return RedirectResponse(url="/app", status_code=303)
+
+    clean_ref = (ref or request.session.get("pending_ref") or "").strip().upper()[:32]
+    if ref and ref.strip():
+        request.session["pending_ref"] = clean_ref
+
+    active_tab = "register" if clean_ref else "login"
     return templates.TemplateResponse(
         request=request,
         name="login.html",
-        context={"error": error, "success": success},
+        context={
+            "error": error,
+            "success": success,
+            "ref_code": clean_ref,
+            "active_tab": active_tab,
+        },
     )
 
 
@@ -204,7 +300,7 @@ async def login_submit(
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": "Zu viele Anmeldeversuche. Bitte warten Sie einige Minuten."},
+            context={"error": "Zu viele Anmeldeversuche. Bitte warten Sie einige Minuten.", "active_tab": "login"},
             status_code=429,
         )
 
@@ -213,7 +309,7 @@ async def login_submit(
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": err},
+            context={"error": err, "active_tab": "login"},
             status_code=400,
         )
 
@@ -223,13 +319,26 @@ async def login_submit(
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": "Ungültige E-Mail-Adresse oder falsches Passwort."},
+            context={"error": "Ungültige E-Mail-Adresse oder falsches Passwort.", "active_tab": "login"},
             status_code=400,
         )
 
+    # Admin-Synchronisation aus Umgebungsvariable ADMIN_EMAIL sowie Referral-Code sicherstellen
+    admin_env = os.getenv("ADMIN_EMAIL", ADMIN_EMAIL).strip().lower()
+    dirty = False
+    if admin_env and user.email == admin_env and (not user.is_admin or not user.is_unlimited):
+        user.is_admin = True
+        user.is_unlimited = True
+        dirty = True
+    if not user.referral_code:
+        user.referral_code = generate_referral_code(db)
+        dirty = True
+    if dirty:
+        db.commit()
+
     request.session["user_id"] = user.id
     request.session["user_email"] = user.email
-    request.session["is_admin"] = user.is_admin
+    request.session["is_admin"] = bool(user.is_admin)
 
     if user.is_admin:
         return RedirectResponse(url="/admin", status_code=303)
@@ -242,13 +351,20 @@ async def register_submit(
     background_tasks: BackgroundTasks,
     email: str = Form(...),
     password: str = Form(...),
+    ref_code: str = Form(""),
     db: Session = Depends(get_db),
 ):
+    effective_ref = (ref_code or request.session.get("pending_ref") or "").strip().upper()[:32]
+
     if not register_limiter.is_allowed(request, "register"):
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": "Zu viele Registrierungen von dieser IP-Adresse. Bitte versuchen Sie es später erneut."},
+            context={
+                "error": "Zu viele Registrierungen von dieser IP-Adresse. Bitte versuchen Sie es später erneut.",
+                "ref_code": effective_ref,
+                "active_tab": "register",
+            },
             status_code=429,
         )
 
@@ -257,7 +373,7 @@ async def register_submit(
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": err},
+            context={"error": err, "ref_code": effective_ref, "active_tab": "register"},
             status_code=400,
         )
 
@@ -265,7 +381,11 @@ async def register_submit(
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": "Das Passwort muss mindestens 6 Zeichen lang sein."},
+            context={
+                "error": "Das Passwort muss mindestens 6 Zeichen lang sein.",
+                "ref_code": effective_ref,
+                "active_tab": "register",
+            },
             status_code=400,
         )
 
@@ -274,27 +394,54 @@ async def register_submit(
         return templates.TemplateResponse(
             request=request,
             name="login.html",
-            context={"error": "Ein Benutzer mit dieser E-Mail-Adresse existiert bereits."},
+            context={
+                "error": "Ein Benutzer mit dieser E-Mail-Adresse existiert bereits.",
+                "ref_code": effective_ref,
+                "active_tab": "register",
+            },
             status_code=400,
         )
 
+    admin_env = os.getenv("ADMIN_EMAIL", ADMIN_EMAIL).strip().lower()
     is_first_user = db.query(User).count() == 0
-    is_admin = (email_clean == ADMIN_EMAIL) or is_first_user
+    if admin_env:
+        is_admin = (email_clean == admin_env)
+    else:
+        is_admin = is_first_user
+    is_unlimited = is_admin
+
+    referred_by_id = None
+    if effective_ref:
+        referrer = db.query(User).filter(User.referral_code == effective_ref).first()
+        if referrer:
+            referred_by_id = referrer.id
+
+    own_referral_code = generate_referral_code(db)
 
     new_user = User(
         email=email_clean,
         password_hash=hash_password(password),
+        video_credits=STARTER_CREDITS,
         is_admin=is_admin,
+        is_unlimited=is_unlimited,
+        referral_code=own_referral_code,
+        referred_by_id=referred_by_id,
+        referral_bonus_paid=False,
+        welcome_sent=False,
     )
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
 
-    background_tasks.add_task(send_welcome_email, new_user.email)
+    if not new_user.welcome_sent:
+        new_user.welcome_sent = True
+        db.commit()
+        background_tasks.add_task(send_welcome_email, new_user.email, new_user.referral_code)
 
+    request.session.pop("pending_ref", None)
     request.session["user_id"] = new_user.id
     request.session["user_email"] = new_user.email
-    request.session["is_admin"] = new_user.is_admin
+    request.session["is_admin"] = bool(new_user.is_admin)
 
     if is_admin:
         return RedirectResponse(url="/admin", status_code=303)

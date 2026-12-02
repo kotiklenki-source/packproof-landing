@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, ForeignKey, Text, text
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, ForeignKey, Text, UniqueConstraint, text
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 # ==========================================
@@ -42,6 +42,10 @@ R2_SECRET_KEY = os.getenv("R2_SECRET_KEY", "")
 R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "packproof-videos")
 R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "")
 APP_BASE_URL = os.getenv("APP_BASE_URL", "https://packproofinspection.com")
+ADMIN_EMAIL_ENV = os.getenv("ADMIN_EMAIL", "").strip().lower()
+STARTER_CREDITS = 25
+REFERRAL_BONUS_CREDITS = 15
+REFERRAL_TRIGGER_UPLOADS = 3
 
 # ==========================================
 # 2. БАЗА ДАННЫХ (SQLAlchemy)
@@ -59,9 +63,37 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(150), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
+    video_credits = Column(Integer, default=STARTER_CREDITS, nullable=False)
+    unlimited_until = Column(DateTime, nullable=True)
+    is_unlimited = Column(Boolean, default=False, nullable=False)
     is_admin = Column(Boolean, default=False)
+    referral_code = Column(String(32), unique=True, index=True, nullable=True)
+    referred_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    referral_bonus_paid = Column(Boolean, default=False, nullable=False)
+    welcome_sent = Column(Boolean, default=False, nullable=False)
     plan = Column(String(50), default="Free")
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PromoCode(Base):
+    __tablename__ = "promo_codes"
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(64), unique=True, index=True, nullable=False)
+    bonus_type = Column(String(20), nullable=False)  # 'credits' oder 'days'
+    bonus_value = Column(Integer, nullable=False)
+    max_uses = Column(Integer, default=1, nullable=False)
+    used_count = Column(Integer, default=0, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PromoRedemption(Base):
+    __tablename__ = "promo_redemptions"
+    __table_args__ = (UniqueConstraint("user_id", "promo_id", name="uq_promo_redemption_user_promo"),)
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    promo_id = Column(Integer, ForeignKey("promo_codes.id"), nullable=False, index=True)
+    redeemed_at = Column(DateTime, default=datetime.utcnow)
 
 
 class Inspection(Base):
@@ -88,11 +120,131 @@ class Inspection(Base):
 
 Base.metadata.create_all(bind=engine)
 
+_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def generate_referral_code(db: Session) -> str:
+    """Erzeugt einen eindeutigen Empfehlungscode im Format PP-XXXXXX."""
+    for _ in range(25):
+        suffix = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
+        candidate = f"PP-{suffix}"
+        if not db.query(User).filter(User.referral_code == candidate).first():
+            return candidate
+    return f"PP-{uuid.uuid4().hex[:6].upper()}"
+
+
+def generate_promo_code_value(db: Session, prefix: Optional[str] = None) -> str:
+    """Erzeugt einen eindeutigen Promo-Code mit optionalem eigenem Präfix."""
+    clean_prefix = re.sub(r"[^A-Z0-9\-]", "", (prefix or "").strip().upper())[:18].strip("-")
+    for _ in range(25):
+        rand_len = 6 if clean_prefix else 8
+        rand_part = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(rand_len))
+        candidate = f"{clean_prefix}-{rand_part}" if clean_prefix else f"PP-{rand_part}"
+        if not db.query(PromoCode).filter(PromoCode.code == candidate).first():
+            return candidate
+    return f"{clean_prefix or 'PP'}-{uuid.uuid4().hex[:6].upper()}"
+
+
+def user_has_unlimited_access(user: Optional[User], now_utc: Optional[datetime] = None) -> bool:
+    if not user:
+        return False
+    if user.is_admin or user.is_unlimited:
+        return True
+    now = now_utc or datetime.utcnow()
+    if user.unlimited_until:
+        until = user.unlimited_until.replace(tzinfo=None) if user.unlimited_until.tzinfo else user.unlimited_until
+        if until > now:
+            return True
+    return False
+
+
+def user_can_record(user: Optional[User], now_utc: Optional[datetime] = None) -> bool:
+    if not user:
+        return False
+    if user_has_unlimited_access(user, now_utc=now_utc):
+        return True
+    return int(user.video_credits or 0) > 0
+
+
+def get_user_quota_summary(user: Optional[User], now_utc: Optional[datetime] = None) -> dict:
+    now = now_utc or datetime.utcnow()
+    if not user:
+        return {
+            "has_unlimited": False,
+            "is_partner_unlimited": False,
+            "can_record": False,
+            "credits": 0,
+            "unlimited_until_str": None,
+            "badge_text": "Verfügbare Prüfungen: 0",
+            "plan_display": "Starter / Beta-Zugang",
+        }
+
+    credits = max(0, int(user.video_credits or 0))
+    is_partner = bool(user.is_unlimited or user.is_admin)
+    until = None
+    if user.unlimited_until:
+        until = user.unlimited_until.replace(tzinfo=None) if user.unlimited_until.tzinfo else user.unlimited_until
+    has_timed_unlimited = bool(until and until > now)
+    has_unlimited = is_partner or has_timed_unlimited
+    until_str = until.strftime("%d.%m.%Y") if has_timed_unlimited else None
+
+    if is_partner:
+        badge_text = "Partner-Zugang unbegrenzt"
+        plan_display = "Administrator" if user.is_admin else "VIP-Partner (Unbegrenzt)"
+    elif has_timed_unlimited:
+        badge_text = f"Unbegrenzt aktiv bis {until_str}"
+        plan_display = f"Pro unbegrenzt (bis {until_str})"
+    else:
+        badge_text = f"Verfügbare Prüfungen: {credits}"
+        plan_key = (user.plan or "Free").strip().lower()
+        plan_display = "Starter / Beta-Zugang" if plan_key == "free" else user.plan
+
+    return {
+        "has_unlimited": has_unlimited,
+        "is_partner_unlimited": is_partner,
+        "can_record": has_unlimited or credits > 0,
+        "credits": credits,
+        "unlimited_until_str": until_str,
+        "badge_text": badge_text,
+        "plan_display": plan_display,
+    }
+
+
+def consume_credit_and_process_referral(user: User, db: Session) -> dict:
+    """Zieht 1 Prüfung ab (falls kein aktiver Unbegrenzt-Zugang) und prüft die Anti-Fraud-Empfehlungsprämie (ab 3. Aufnahme)."""
+    if not user_has_unlimited_access(user):
+        user.video_credits = max(0, int(user.video_credits or 0) - 1)
+
+    referral_bonus_awarded = False
+    if user.referred_by_id and not user.referral_bonus_paid:
+        packing_count = (
+            db.query(Inspection)
+            .filter(Inspection.user_id == user.id, Inspection.packing_video_url.isnot(None))
+            .count()
+        )
+        retoure_count = (
+            db.query(Inspection)
+            .filter(Inspection.user_id == user.id, Inspection.retoure_video_url.isnot(None))
+            .count()
+        )
+        if (packing_count + retoure_count) >= REFERRAL_TRIGGER_UPLOADS:
+            referrer = db.query(User).filter(User.id == user.referred_by_id).first()
+            if referrer and referrer.id != user.id:
+                referrer.video_credits = int(referrer.video_credits or 0) + REFERRAL_BONUS_CREDITS
+                user.video_credits = int(user.video_credits or 0) + REFERRAL_BONUS_CREDITS
+                user.referral_bonus_paid = True
+                referral_bonus_awarded = True
+
+    return {
+        "referral_bonus_awarded": referral_bonus_awarded,
+        "bonus_credits": REFERRAL_BONUS_CREDITS if referral_bonus_awarded else 0,
+    }
+
 
 def run_safe_schema_migrations() -> None:
     """Sichere, idempotente Schema-Migrationen für bestehende Neon-PostgreSQL- und SQLite-Tabellen."""
     if DATABASE_URL.startswith("sqlite"):
-        sqlite_columns = [
+        sqlite_insp_columns = [
             ("customer_ref", "ALTER TABLE inspections ADD COLUMN customer_ref VARCHAR(255)"),
             ("tsa_token_b64", "ALTER TABLE inspections ADD COLUMN tsa_token_b64 TEXT"),
             ("tsa_provider", "ALTER TABLE inspections ADD COLUMN tsa_provider VARCHAR(120)"),
@@ -101,16 +253,51 @@ def run_safe_schema_migrations() -> None:
             ("retoure_sha256", "ALTER TABLE inspections ADD COLUMN retoure_sha256 VARCHAR(64)"),
             ("retoure_created_at", "ALTER TABLE inspections ADD COLUMN retoure_created_at DATETIME"),
         ]
+        sqlite_user_columns = [
+            ("video_credits", f"ALTER TABLE users ADD COLUMN video_credits INTEGER DEFAULT {STARTER_CREDITS}"),
+            ("unlimited_until", "ALTER TABLE users ADD COLUMN unlimited_until DATETIME"),
+            ("is_unlimited", "ALTER TABLE users ADD COLUMN is_unlimited BOOLEAN DEFAULT 0"),
+            ("is_admin", "ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT 0"),
+            ("referral_code", "ALTER TABLE users ADD COLUMN referral_code VARCHAR(32)"),
+            ("referred_by_id", "ALTER TABLE users ADD COLUMN referred_by_id INTEGER"),
+            ("referral_bonus_paid", "ALTER TABLE users ADD COLUMN referral_bonus_paid BOOLEAN DEFAULT 0"),
+            ("welcome_sent", "ALTER TABLE users ADD COLUMN welcome_sent BOOLEAN DEFAULT 0"),
+        ]
         try:
             with engine.begin() as conn:
-                existing_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(inspections)")).fetchall()}
-                for col_name, ddl in sqlite_columns:
-                    if col_name not in existing_cols:
+                insp_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(inspections)")).fetchall()}
+                for col_name, ddl in sqlite_insp_columns:
+                    if col_name not in insp_cols:
+                        conn.execute(text(ddl))
+                user_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
+                for col_name, ddl in sqlite_user_columns:
+                    if col_name not in user_cols:
                         conn.execute(text(ddl))
         except Exception:
             pass
     else:
         pg_statements = [
+            """
+            CREATE TABLE IF NOT EXISTS promo_codes (
+                id SERIAL PRIMARY KEY,
+                code VARCHAR(64) UNIQUE NOT NULL,
+                bonus_type VARCHAR(20) NOT NULL,
+                bonus_value INTEGER NOT NULL,
+                max_uses INTEGER NOT NULL DEFAULT 1,
+                used_count INTEGER NOT NULL DEFAULT 0,
+                expires_at TIMESTAMP NULL,
+                created_at TIMESTAMP DEFAULT NOW()
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS promo_redemptions (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                promo_id INTEGER NOT NULL REFERENCES promo_codes(id),
+                redeemed_at TIMESTAMP DEFAULT NOW(),
+                CONSTRAINT uq_promo_redemption_user_promo UNIQUE (user_id, promo_id)
+            )
+            """,
             "ALTER TABLE inspections ALTER COLUMN secret_pin DROP NOT NULL",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS customer_ref VARCHAR(255)",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS tsa_token_b64 TEXT",
@@ -119,6 +306,19 @@ def run_safe_schema_migrations() -> None:
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_video_url TEXT",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_sha256 VARCHAR(64)",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS retoure_created_at TIMESTAMP",
+            f"ALTER TABLE users ADD COLUMN IF NOT EXISTS video_credits INTEGER DEFAULT {STARTER_CREDITS}",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS unlimited_until TIMESTAMP",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_unlimited BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_referral_code ON users (referral_code)",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by_id INTEGER",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_bonus_paid BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_sent BOOLEAN DEFAULT FALSE",
+            f"UPDATE users SET video_credits = {STARTER_CREDITS} WHERE video_credits IS NULL",
+            "UPDATE users SET is_unlimited = FALSE WHERE is_unlimited IS NULL",
+            "UPDATE users SET referral_bonus_paid = FALSE WHERE referral_bonus_paid IS NULL",
+            "UPDATE users SET welcome_sent = FALSE WHERE welcome_sent IS NULL",
         ]
         for ddl in pg_statements:
             try:
@@ -126,6 +326,42 @@ def run_safe_schema_migrations() -> None:
                     conn.execute(text(ddl))
             except Exception:
                 pass
+
+    # Bestehende Benutzer mit Referral-Codes, Default-Guthaben und Admin-VIP-Status synchronisieren
+    db = SessionLocal()
+    try:
+        users = db.query(User).order_by(User.id.asc()).all()
+        changed = False
+        for u in users:
+            if u.video_credits is None:
+                u.video_credits = STARTER_CREDITS
+                changed = True
+            if u.is_unlimited is None:
+                u.is_unlimited = False
+                changed = True
+            if u.referral_bonus_paid is None:
+                u.referral_bonus_paid = False
+                changed = True
+            if u.welcome_sent is None:
+                u.welcome_sent = False
+                changed = True
+            if not u.referral_code:
+                u.referral_code = generate_referral_code(db)
+                changed = True
+            if ADMIN_EMAIL_ENV and u.email and u.email.strip().lower() == ADMIN_EMAIL_ENV:
+                if not u.is_admin or not u.is_unlimited:
+                    u.is_admin = True
+                    u.is_unlimited = True
+                    changed = True
+            elif u.is_admin and not u.is_unlimited:
+                u.is_unlimited = True
+                changed = True
+        if changed:
+            db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
 
 
 run_safe_schema_migrations()
@@ -553,7 +789,10 @@ def request_rfc3161_timestamp(sha256_hex: str) -> tuple[Optional[str], Optional[
 # ==========================================
 
 @app.get("/", response_class=HTMLResponse)
-async def index(request: Request, db: Session = Depends(get_db)):
+async def index(request: Request, ref: Optional[str] = None, db: Session = Depends(get_db)):
+    if ref and ref.strip():
+        request.session["pending_ref"] = ref.strip().upper()[:32]
+
     hashed_videos_count = 0
     dispute_records_count = 0
     registered_sellers_count = 0
@@ -600,6 +839,10 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
         request.session.clear()
         return RedirectResponse(url="/login", status_code=303)
 
+    if not user.referral_code:
+        user.referral_code = generate_referral_code(db)
+        db.commit()
+
     inspections = (
         db.query(Inspection)
         .filter(Inspection.user_id == user.id)
@@ -612,29 +855,103 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
         .filter(Inspection.user_id == user.id, Inspection.created_at >= month_start)
         .count()
     )
-    plan_cfg = get_user_plan_config(user)
-    if user.is_admin:
-        plan_display = "Administrator"
-    elif (user.plan or "Free").strip().lower() == "free":
-        plan_display = "Starter / Beta-Zugang"
-    else:
-        plan_display = user.plan
 
+    quota = get_user_quota_summary(user)
+    referred_count = db.query(User).filter(User.referred_by_id == user.id).count()
+    paid_referrals_count = (
+        db.query(User)
+        .filter(User.referred_by_id == user.id, User.referral_bonus_paid == True)
+        .count()
+    )
+    referral_url = f"{APP_BASE_URL.rstrip('/')}/login?ref={quote(user.referral_code, safe='')}"
     role_label = "Administrator" if user.is_admin else user.plan
+
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
         context={
             "email": user.email,
             "role": role_label,
-            "plan_display": plan_display,
-            "is_admin": user.is_admin,
+            "plan_display": quota["plan_display"],
+            "is_admin": bool(user.is_admin),
             "inspections": inspections,
             "monthly_used": monthly_used,
-            "monthly_limit": plan_cfg["monthly_limit"],
+            "quota": quota,
+            "referral_code": user.referral_code,
+            "referral_url": referral_url,
+            "referred_count": referred_count,
+            "paid_referrals_count": paid_referrals_count,
             "retention_days": VIDEO_RETENTION_DAYS,
         },
     )
+
+
+@app.post("/api/promo/redeem")
+async def redeem_promo_code(
+    request: Request,
+    code: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Bitte melden Sie sich an, um einen Promo-Code einzulösen.")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
+
+    clean_code = (code or "").strip().upper()
+    if not clean_code:
+        raise HTTPException(status_code=400, detail="Bitte geben Sie einen gültigen Promo-Code ein.")
+
+    promo = db.query(PromoCode).filter(PromoCode.code == clean_code).first()
+    if not promo:
+        raise HTTPException(status_code=404, detail="Ungültiger Promo-Code. Bitte prüfen Sie die Schreibweise.")
+
+    now_utc = datetime.utcnow()
+    if promo.expires_at:
+        exp = promo.expires_at.replace(tzinfo=None) if promo.expires_at.tzinfo else promo.expires_at
+        if exp < now_utc:
+            raise HTTPException(status_code=400, detail="Dieser Promo-Code ist leider bereits abgelaufen.")
+
+    if int(promo.used_count or 0) >= int(promo.max_uses or 1):
+        raise HTTPException(status_code=400, detail="Das Einlöselimit dieses Promo-Codes wurde bereits erreicht.")
+
+    already_used = (
+        db.query(PromoRedemption)
+        .filter(PromoRedemption.user_id == user.id, PromoRedemption.promo_id == promo.id)
+        .first()
+    )
+    if already_used:
+        raise HTTPException(status_code=409, detail="Sie haben diesen Promo-Code bereits eingelöst.")
+
+    if promo.bonus_type == "credits":
+        user.video_credits = int(user.video_credits or 0) + int(promo.bonus_value)
+        success_msg = f"Promo-Code {promo.code} eingelöst: +{promo.bonus_value} Prüfungen wurden Ihrem Konto gutgeschrieben."
+    elif promo.bonus_type == "days":
+        current_until = None
+        if user.unlimited_until:
+            current_until = user.unlimited_until.replace(tzinfo=None) if user.unlimited_until.tzinfo else user.unlimited_until
+        base_dt = current_until if (current_until and current_until > now_utc) else now_utc
+        user.unlimited_until = base_dt + timedelta(days=int(promo.bonus_value))
+        success_msg = (
+            f"Promo-Code {promo.code} eingelöst: Unbegrenzter Pro-Zugang für +{promo.bonus_value} Tage "
+            f"(aktiv bis {user.unlimited_until.strftime('%d.%m.%Y')}) freigeschaltet."
+        )
+    else:
+        raise HTTPException(status_code=400, detail="Unbekannter Promo-Code-Typ.")
+
+    promo.used_count = int(promo.used_count or 0) + 1
+    db.add(PromoRedemption(user_id=user.id, promo_id=promo.id))
+    db.commit()
+    db.refresh(user)
+
+    quota = get_user_quota_summary(user)
+    return JSONResponse({
+        "success": True,
+        "message": success_msg,
+        "quota": quota,
+    })
 
 
 @app.get("/inspection", response_class=HTMLResponse)
@@ -650,11 +967,10 @@ async def inspection_page(
     retoure_already_done = False
     retoure_error = None
 
+    user_id = request.session.get("user_id")
+    user = db.query(User).filter(User.id == user_id).first() if user_id else None
+
     if active_mode == "retoure":
-        user_id = request.session.get("user_id")
-        if not user_id:
-            return RedirectResponse(url="/login", status_code=303)
-        user = db.query(User).filter(User.id == user_id).first()
         if not user:
             request.session.clear()
             return RedirectResponse(url="/login", status_code=303)
@@ -674,6 +990,9 @@ async def inspection_page(
                 prefill_tracking = found.tracking_id
                 retoure_already_done = bool(found.retoure_video_url)
 
+    quota = get_user_quota_summary(user) if user else None
+    quota_exhausted = bool(user and not quota["can_record"])
+
     return templates.TemplateResponse(
         request=request,
         name="inspection.html",
@@ -683,6 +1002,8 @@ async def inspection_page(
             "existing_inspection": existing_inspection,
             "retoure_already_done": retoure_already_done,
             "retoure_error": retoure_error,
+            "quota": quota,
+            "quota_exhausted": quota_exhausted,
         },
     )
 
@@ -702,6 +1023,12 @@ async def check_tracking_availability(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
+
+    if not user_can_record(user):
+        raise HTTPException(
+            status_code=403,
+            detail="Ihr Prüfkontingent ist aufgebraucht (0 Prüfungen verfügbar). Bitte lösen Sie im Dashboard einen Promo-Code ein oder empfehlen Sie PackProof weiter.",
+        )
 
     active_mode = (mode or "packing").strip().lower()
     if active_mode == "retoure":
@@ -771,25 +1098,20 @@ async def upload_packing_video(
                 "report_url": report_path,
                 "certificate_url": certificate_url,
                 "already_sealed": True,
+                "quota": get_user_quota_summary(user),
             })
         raise HTTPException(
             status_code=409,
             detail="Für diese Sendungs- oder Auftragsnummer existiert bereits ein versiegelter Verpackungsnachweis. Eine Überschreibung ist ausgeschlossen.",
         )
 
-    plan_cfg = get_user_plan_config(user)
-    month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    monthly_used = (
-        db.query(Inspection)
-        .filter(Inspection.user_id == user.id, Inspection.created_at >= month_start)
-        .count()
-    )
-    if monthly_used >= plan_cfg["monthly_limit"]:
+    if not user_can_record(user):
         raise HTTPException(
             status_code=403,
-            detail=f"Monatslimit erreicht ({plan_cfg['monthly_limit']} Prüfungen im Tarif {plan_cfg['label']}).",
+            detail="Ihr Prüfkontingent ist aufgebraucht (0 Prüfungen verfügbar). Bitte lösen Sie im Dashboard einen Promo-Code ein oder laden Sie einen Kollegen per Empfehlungslink ein.",
         )
 
+    plan_cfg = get_user_plan_config(user)
     video_bytes = await file.read()
     if not video_bytes:
         raise HTTPException(status_code=400, detail="Leere Videodatei: Keine Aufnahmedaten empfangen.")
@@ -820,7 +1142,11 @@ async def upload_packing_video(
         status="verified",
     )
     db.add(new_item)
+    db.flush()
+
+    ref_result = consume_credit_and_process_referral(user, db)
     db.commit()
+    db.refresh(user)
 
     return JSONResponse({
         "success": True,
@@ -830,6 +1156,9 @@ async def upload_packing_video(
         "tsa_provider": tsa_provider,
         "report_url": report_path,
         "certificate_url": certificate_url,
+        "referral_bonus_awarded": ref_result["referral_bonus_awarded"],
+        "referral_bonus_credits": ref_result["bonus_credits"],
+        "quota": get_user_quota_summary(user),
     })
 
 
@@ -879,10 +1208,17 @@ async def upload_retoure_video(
                 "report_url": report_path,
                 "certificate_url": certificate_url,
                 "already_sealed": True,
+                "quota": get_user_quota_summary(user),
             })
         raise HTTPException(
             status_code=409,
             detail="Für diese Sendung existiert bereits eine versiegelte Retouren-Eingangsprüfung. Eine Überschreibung ist ausgeschlossen.",
+        )
+
+    if not user_can_record(user):
+        raise HTTPException(
+            status_code=403,
+            detail="Ihr Prüfkontingent ist aufgebraucht (0 Prüfungen verfügbar). Bitte lösen Sie im Dashboard einen Promo-Code ein oder nutzen Sie Ihren Empfehlungslink.",
         )
 
     video_bytes = await file.read()
@@ -904,7 +1240,11 @@ async def upload_retoure_video(
     inspection.retoure_video_url = video_url
     inspection.retoure_sha256 = sha256_hash
     inspection.retoure_created_at = datetime.utcnow()
+    db.flush()
+
+    ref_result = consume_credit_and_process_referral(user, db)
     db.commit()
+    db.refresh(user)
 
     return JSONResponse({
         "success": True,
@@ -913,6 +1253,9 @@ async def upload_retoure_video(
         "sha256": sha256_hash,
         "report_url": report_path,
         "certificate_url": certificate_url,
+        "referral_bonus_awarded": ref_result["referral_bonus_awarded"],
+        "referral_bonus_credits": ref_result["bonus_credits"],
+        "quota": get_user_quota_summary(user),
     })
 
 @app.get("/api/qr/{tracking_id}")
@@ -1213,10 +1556,23 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
     )
 
 
+def _get_verified_admin(request: Request, db: Session) -> Optional[User]:
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return None
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user or not user.is_admin:
+        return None
+    return user
+
+
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_panel(request: Request, db: Session = Depends(get_db)):
-    if not request.session.get("is_admin"):
+    if not request.session.get("user_id"):
         return RedirectResponse(url="/login", status_code=303)
+    admin_user = _get_verified_admin(request, db)
+    if not admin_user:
+        return RedirectResponse(url="/app", status_code=303)
     all_inspections = db.query(Inspection).order_by(Inspection.created_at.desc()).all()
     all_users = db.query(User).order_by(User.created_at.desc()).all()
     return templates.TemplateResponse(
@@ -1233,13 +1589,118 @@ async def admin_change_status(
     status: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    if not request.session.get("is_admin"):
+    if not _get_verified_admin(request, db):
         raise HTTPException(status_code=403, detail="Zugriff verweigert")
     insp = db.query(Inspection).filter(Inspection.id == inspection_id).first()
     if insp:
         insp.status = status
         db.commit()
     return RedirectResponse(url="/admin", status_code=303)
+
+
+@app.get("/admin/promos", response_class=HTMLResponse)
+async def admin_promos_page(
+    request: Request,
+    created: Optional[str] = None,
+    updated: Optional[str] = None,
+    error: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    if not request.session.get("user_id"):
+        return RedirectResponse(url="/login", status_code=303)
+    admin_user = _get_verified_admin(request, db)
+    if not admin_user:
+        return RedirectResponse(url="/app", status_code=303)
+
+    promos = db.query(PromoCode).order_by(PromoCode.created_at.desc()).all()
+    users = db.query(User).order_by(User.created_at.desc()).all()
+
+    user_rows = []
+    for u in users:
+        insp_count = db.query(Inspection).filter(Inspection.user_id == u.id).count()
+        user_rows.append({
+            "user": u,
+            "quota": get_user_quota_summary(u),
+            "inspections_count": insp_count,
+        })
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_promos.html",
+        context={
+            "admin_email": admin_user.email,
+            "promos": promos,
+            "user_rows": user_rows,
+            "created_code": created,
+            "updated_msg": updated,
+            "error_msg": error,
+        },
+    )
+
+
+@app.post("/admin/promos/create")
+async def admin_create_promo(
+    request: Request,
+    bonus_type: str = Form(...),
+    bonus_value: int = Form(...),
+    max_uses: int = Form(1),
+    prefix: Optional[str] = Form(None),
+    expires_days: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    if not _get_verified_admin(request, db):
+        raise HTTPException(status_code=403, detail="Zugriff verweigert")
+
+    clean_type = (bonus_type or "").strip().lower()
+    if clean_type not in ("credits", "days"):
+        return RedirectResponse(url="/admin/promos?error=Ung%C3%BCltiger+Bonus-Typ", status_code=303)
+
+    if bonus_value <= 0 or bonus_value > 100000:
+        return RedirectResponse(url="/admin/promos?error=Bonuswert+muss+gr%C3%B6%C3%9Fer+als+0+sein", status_code=303)
+
+    if max_uses <= 0 or max_uses > 100000:
+        return RedirectResponse(url="/admin/promos?error=Anzahl+Aktivierungen+muss+mindestens+1+sein", status_code=303)
+
+    expires_at = None
+    if expires_days and expires_days.strip():
+        try:
+            d_int = int(expires_days.strip())
+            if d_int > 0:
+                expires_at = datetime.utcnow() + timedelta(days=d_int)
+        except ValueError:
+            pass
+
+    code_val = generate_promo_code_value(db, prefix=prefix)
+    promo = PromoCode(
+        code=code_val,
+        bonus_type=clean_type,
+        bonus_value=bonus_value,
+        max_uses=max_uses,
+        used_count=0,
+        expires_at=expires_at,
+    )
+    db.add(promo)
+    db.commit()
+    return RedirectResponse(url=f"/admin/promos?created={quote(code_val, safe='')}", status_code=303)
+
+
+@app.post("/admin/users/{target_user_id}/toggle-unlimited")
+async def admin_toggle_user_unlimited(
+    request: Request,
+    target_user_id: int,
+    db: Session = Depends(get_db),
+):
+    if not _get_verified_admin(request, db):
+        raise HTTPException(status_code=403, detail="Zugriff verweigert")
+
+    target = db.query(User).filter(User.id == target_user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Benutzer nicht gefunden")
+
+    target.is_unlimited = not bool(target.is_unlimited)
+    db.commit()
+    status_txt = "VIP-Unbegrenzt+aktiviert" if target.is_unlimited else "VIP-Unbegrenzt+deaktiviert"
+    return RedirectResponse(url=f"/admin/promos?updated={quote(target.email, safe='')}+({status_txt})", status_code=303)
 
 
 @app.get("/impressum.html", response_class=HTMLResponse)

@@ -39,7 +39,11 @@
                 </button>
 
                 {% if is_admin %}
-                <div class="pt-4 mt-4 border-t border-slate-700">
+                <div class="pt-4 mt-4 border-t border-slate-700 space-y-2">
+                    <a href="/admin/promos" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20 font-medium transition">
+                        <span>🎟️</span>
+                        <span>Promo-Codes &amp; VIP</span>
+                    </a>
                     <a href="/admin" class="w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 font-medium transition">
                         <span>🛡️</span>
                         <span>Admin-Panel</span>
@@ -79,36 +83,102 @@
 
         <div class="p-5 sm:p-6 md:p-10 max-w-5xl w-full mx-auto flex-1 space-y-6">
 
-            <!-- Kompakte Statistik- & Archivstatus-Leiste -->
+            <!-- Kompakte Statistik-, Kontingent- & Archivstatus-Leiste -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" translate="no">
                 <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1">
                     <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Prüfungen diesen Monat</span>
                     <div class="flex items-baseline gap-2">
                         <span class="text-2xl font-extrabold font-mono text-sky-400">{{ monthly_used }}</span>
-                        <span class="text-xs text-slate-400">
-                            {% if is_admin %}
-                                unbegrenzt (Admin)
-                            {% else %}
-                                / {{ monthly_limit }} im Monat
-                            {% endif %}
-                        </span>
+                        <span class="text-xs text-slate-400">({{ inspections|length }} gesamt)</span>
                     </div>
                 </div>
 
-                <div class="bg-slate-800 border border-emerald-500/35 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1">
-                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Schutz- &amp; Archivstatus</span>
-                    <p class="text-sm font-bold text-emerald-400 flex items-center gap-1.5 leading-snug">
-                        <span>🛡️</span>
-                        <span>{{ retention_days or 180 }}-Tage PayPal-Käuferschutz-Archiv aktiv</span>
+                <div class="bg-slate-800 border {% if quota and not quota.can_record %}border-rose-500/50{% else %}border-emerald-500/40{% endif %} rounded-xl p-4 shadow-md flex flex-col justify-between gap-1.5">
+                    <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Aktuelles Kontingent</span>
+                    <p id="dashboardQuotaBadge" class="text-base font-extrabold {% if quota and not quota.can_record %}text-rose-300{% else %}text-emerald-400{% endif %} leading-snug">
+                        {{ quota.badge_text if quota else 'Verfügbare Prüfungen: 25' }}
                     </p>
+                    <span class="text-[11px] text-slate-400">🛡️ {{ retention_days or 180 }}-Tage PayPal-Käuferschutz-Archiv aktiv</span>
                 </div>
 
-                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1">
+                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-md flex flex-col justify-between gap-1.5">
                     <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Kontostatus</span>
                     <div class="flex items-center justify-between gap-2">
-                        <p class="text-sm font-bold text-white">Tarif: {{ plan_display or role }}</p>
+                        <p id="dashboardPlanDisplay" class="text-sm font-bold text-white">Tarif: {{ plan_display or role }}</p>
                         <span class="text-[11px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 px-2 py-0.5 rounded-full font-semibold shrink-0">Aktiv</span>
                     </div>
+                    <button
+                        type="button"
+                        onclick="openTarifModal()"
+                        class="text-left text-xs text-sky-400 hover:text-sky-300 font-semibold transition cursor-pointer"
+                    >
+                        💎 Tarife &amp; Kontingente ansehen →
+                    </button>
+                </div>
+            </div>
+
+            <!-- Kompakte Promo-Code & Empfehlungs-Leiste -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" translate="no">
+                <!-- Promo-Code einlösen -->
+                <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 sm:p-5 shadow-md space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
+                            <span>🎟️</span>
+                            <span>Promo-Code einlösen</span>
+                        </h3>
+                        <span class="text-[11px] text-slate-400">Gratis-Prüfungen oder Pro-Tage</span>
+                    </div>
+                    <form id="promoRedeemForm" action="/api/promo/redeem" method="POST" onsubmit="return submitPromoCode(event)" class="flex gap-2">
+                        <input
+                            type="text"
+                            id="promoCodeInput"
+                            name="code"
+                            required
+                            oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')"
+                            oninput="this.setCustomValidity('')"
+                            placeholder="z. B. PP-BETA50"
+                            autocomplete="off"
+                            class="flex-1 min-w-0 px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                        >
+                        <button
+                            type="submit"
+                            id="promoSubmitBtn"
+                            class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition cursor-pointer"
+                        >
+                            Einlösen
+                        </button>
+                    </form>
+                    <div id="promoFeedback" class="hidden text-xs rounded-lg px-3 py-2"></div>
+                </div>
+
+                <!-- Händler empfehlen (+15 Prüfungen) -->
+                <div class="bg-slate-800 border border-sky-500/30 rounded-xl p-4 sm:p-5 shadow-md space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h3 class="text-sm font-bold text-sky-300 flex items-center gap-1.5">
+                            <span>🤝</span>
+                            <span>Händler empfehlen (+15 Prüfungen)</span>
+                        </h3>
+                        <span class="text-[11px] text-slate-400">
+                            Geworben: <strong class="text-slate-200">{{ referred_count }}</strong> · Boni: <strong class="text-emerald-400">{{ paid_referrals_count }}</strong>
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-sky-300 truncate select-all">
+                            {{ referral_url }}
+                        </div>
+                        <button
+                            type="button"
+                            id="copyReferralBtn"
+                            data-copy-value="{{ referral_url }}"
+                            onclick="copyReferralLink(this)"
+                            class="shrink-0 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 text-xs font-semibold px-3 py-2 rounded-lg transition cursor-pointer"
+                        >
+                            🔗 Kopieren
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">
+                        Der Bonus von <strong class="text-emerald-300">+15 Prüfungen</strong> für beide Konten wird automatisch nach der <strong class="text-slate-200">3. dokumentierten Sendung</strong> Ihres geworbenen Händlers gutgeschrieben.
+                    </p>
                 </div>
             </div>
 
@@ -266,20 +336,93 @@
 
             <!-- Tab 4: Tarif & Konto -->
             <section id="section-tarif" class="space-y-6 hidden" translate="no">
-                <div>
-                    <h2 class="text-2xl font-bold text-white">Tarif &amp; Mitgliedschaft</h2>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-bold text-white">Tarife &amp; Kontingente</h2>
+                        <p class="text-sm text-slate-400 mt-1">Aktuell geschlossene Beta-Phase: Erweitern Sie Ihr Kontingent kostenlos per Promo-Code oder Empfehlungslink.</p>
+                    </div>
+                    <button type="button" onclick="openTarifModal()" class="text-xs bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-semibold px-3.5 py-2 rounded-lg transition cursor-pointer">
+                        💎 Tarif-Übersicht öffnen
+                    </button>
                 </div>
+
                 <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
-                        <p class="text-lg font-bold text-sky-400">Aktueller Plan: {{ role }}</p>
-                        <p class="text-xs text-slate-400 mt-1">Inklusive SHA-256-Video-Versiegelung, Retouren-Check und 180-Tage-Cloud-Archivierung (DSGVO / PayPal-Käuferschutz).</p>
+                        <p class="text-lg font-bold text-sky-400">Aktueller Status: {{ plan_display or role }}</p>
+                        <p class="text-xs text-slate-300 mt-1 font-medium">{{ quota.badge_text if quota else '' }}</p>
+                        <p class="text-xs text-slate-400 mt-1">Inklusive SHA-256-Video-Versiegelung, RFC 3161 Zeitstempel, Retouren-Check und 180-Tage-Archivierung.</p>
                     </div>
                     <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-4 py-2 rounded-lg text-sm font-medium shrink-0">Aktiv</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-slate-800 border border-emerald-500/45 rounded-xl p-5 space-y-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Starter</span>
+                        <p class="text-2xl font-extrabold text-white">Gratis</p>
+                        <p class="text-sm font-semibold text-emerald-300">25 Prüfungen gratis</p>
+                        <p class="text-xs text-slate-400">Perfekt zum Einstieg · 180-Tage-Archiv, SHA-256, RFC 3161 &amp; DSGVO-Kopfschutz.</p>
+                    </div>
+                    <div class="bg-slate-800 border border-sky-500/40 rounded-xl p-5 space-y-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-sky-400">Pro</span>
+                        <p class="text-2xl font-extrabold text-white">19 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
+                        <p class="text-sm font-semibold text-sky-300">250 Prüfungen</p>
+                        <p class="text-xs text-slate-400">Für aktive eBay-, Kleinanzeigen- &amp; Online-Shop-Händler inkl. Retouren-Check.</p>
+                    </div>
+                    <div class="bg-slate-800 border border-indigo-500/40 rounded-xl p-5 space-y-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">Business</span>
+                        <p class="text-2xl font-extrabold text-white">49 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
+                        <p class="text-sm font-semibold text-indigo-300">1.000 Prüfungen</p>
+                        <p class="text-xs text-slate-400">Für Vielversender &amp; Versandteams mit hohem Paketvolumen.</p>
+                    </div>
                 </div>
             </section>
 
         </div>
     </main>
+
+    <!-- Modal: Tarife & Kontingente -->
+    <div id="tarifModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" translate="no" onclick="if (event.target === this) closeTarifModal()">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5">
+            <div class="flex items-start justify-between gap-4 border-b border-slate-700 pb-4">
+                <div>
+                    <h3 class="text-xl font-bold text-white">💎 Tarife &amp; Kontingente</h3>
+                    <p class="text-xs text-slate-400 mt-1">Transparente Kontingente für professionelle Online-Händler</p>
+                </div>
+                <button type="button" onclick="closeTarifModal()" class="text-slate-400 hover:text-white text-lg px-2 py-1 rounded cursor-pointer">✕</button>
+            </div>
+
+            <div class="bg-emerald-500/10 border border-emerald-500/40 rounded-xl p-4 text-xs sm:text-sm text-emerald-200 leading-relaxed">
+                <strong>🚀 Aktuell geschlossene Beta-Phase:</strong> Erweitern Sie Ihr Kontingent kostenlos per <strong>Promo-Code</strong> oder <strong>Empfehlungslink</strong> (+15 Prüfungen nach der 3. Sendung eines geworbenen Händlers).
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-slate-900 border border-emerald-500/45 rounded-xl p-4 space-y-1.5">
+                    <span class="text-xs uppercase font-bold tracking-wider text-emerald-400">Starter</span>
+                    <p class="text-2xl font-extrabold text-white">0 €</p>
+                    <p class="text-xs font-semibold text-emerald-300">25 Prüfungen gratis</p>
+                    <p class="text-[11px] text-slate-400 pt-1">Direkt nach Registrierung verfügbar.</p>
+                </div>
+                <div class="bg-slate-900 border border-sky-500/40 rounded-xl p-4 space-y-1.5">
+                    <span class="text-xs uppercase font-bold tracking-wider text-sky-400">Pro</span>
+                    <p class="text-2xl font-extrabold text-white">19 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
+                    <p class="text-xs font-semibold text-sky-300">250 Prüfungen</p>
+                    <p class="text-[11px] text-slate-400 pt-1">Geplant ab regulärem Marktstart.</p>
+                </div>
+                <div class="bg-slate-900 border border-indigo-500/40 rounded-xl p-4 space-y-1.5">
+                    <span class="text-xs uppercase font-bold tracking-wider text-indigo-300">Business</span>
+                    <p class="text-2xl font-extrabold text-white">49 €<span class="text-xs font-normal text-slate-400">/Monat</span></p>
+                    <p class="text-xs font-semibold text-indigo-300">1.000 Prüfungen</p>
+                    <p class="text-[11px] text-slate-400 pt-1">Geplant für Vielversender &amp; Teams.</p>
+                </div>
+            </div>
+
+            <div class="flex justify-end pt-2">
+                <button type="button" onclick="closeTarifModal()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition cursor-pointer">
+                    Schließen
+                </button>
+            </div>
+        </div>
+    </div>
 
     <script>
         function switchSection(sectionId) {
@@ -354,6 +497,93 @@
                 filterShipments();
                 input.focus();
             }
+        }
+
+        function openTarifModal() {
+            const m = document.getElementById('tarifModal');
+            if (m) m.classList.remove('hidden');
+        }
+
+        function closeTarifModal() {
+            const m = document.getElementById('tarifModal');
+            if (m) m.classList.add('hidden');
+        }
+
+        async function copyReferralLink(btnEl) {
+            const url = btnEl?.dataset.copyValue || '';
+            if (!url) return;
+            let ok = false;
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(url);
+                    ok = true;
+                } catch (e) { ok = false; }
+            }
+            if (!ok) {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+                document.body.removeChild(ta);
+            }
+            if (ok) {
+                btnEl.textContent = '✓ Kopiert!';
+                setTimeout(() => { btnEl.textContent = '🔗 Kopieren'; }, 2000);
+            }
+        }
+
+        async function submitPromoCode(event) {
+            event.preventDefault();
+            const input = document.getElementById('promoCodeInput');
+            const btn = document.getElementById('promoSubmitBtn');
+            const fb = document.getElementById('promoFeedback');
+            const code = (input?.value || '').trim();
+            if (!code) return false;
+
+            btn.disabled = true;
+            btn.textContent = 'Prüfe...';
+            fb.className = 'hidden text-xs rounded-lg px-3 py-2';
+
+            try {
+                const fd = new FormData();
+                fd.append('code', code);
+                const res = await fetch('/api/promo/redeem', { method: 'POST', body: fd });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    fb.textContent = '⚠️ ' + (data.detail || 'Promo-Code konnte nicht eingelöst werden.');
+                    fb.className = 'text-xs rounded-lg px-3 py-2 bg-rose-500/15 border border-rose-500/45 text-rose-300';
+                    return false;
+                }
+
+                fb.textContent = '✅ ' + (data.message || 'Promo-Code erfolgreich eingelöst!');
+                fb.className = 'text-xs rounded-lg px-3 py-2 bg-emerald-500/15 border border-emerald-500/45 text-emerald-300';
+                input.value = '';
+
+                if (data.quota) {
+                    const badgeEl = document.getElementById('dashboardQuotaBadge');
+                    const planEl = document.getElementById('dashboardPlanDisplay');
+                    if (badgeEl && data.quota.badge_text) {
+                        badgeEl.textContent = data.quota.badge_text;
+                        badgeEl.classList.remove('text-rose-300');
+                        badgeEl.classList.add('text-emerald-400');
+                    }
+                    if (planEl && data.quota.plan_display) {
+                        planEl.textContent = 'Tarif: ' + data.quota.plan_display;
+                    }
+                }
+            } catch (err) {
+                fb.textContent = '⚠️ Netzwerkfehler beim Einlösen. Bitte erneut versuchen.';
+                fb.className = 'text-xs rounded-lg px-3 py-2 bg-rose-500/15 border border-rose-500/45 text-rose-300';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Einlösen';
+            }
+            return false;
         }
     </script>
 </body>

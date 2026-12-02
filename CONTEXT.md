@@ -29,10 +29,11 @@
   - `report.html` — цифровой сертификат доказательства с видео и `SHA-256` хэшами (`/report/...`).
   - `verify.html` — страница публичной/PIN-проверки статуса сертификата посылки (переводится в режим проверки без съёмки покупателем).
   - `admin.html` — панель администратора.
+  - `admin_promos.html` — закрытая админ-панель генерации промокодов и 1-клик выдачи VIP-безлимита (`/admin/promos`).
   - `impressum.html` и `datenschutz.html` — актуальные юридические страницы (DSGVO / Stand: November 2026, оператор: Yevhenii Banko, Bayreuth).
 
 ## 4. Переменные окружения (настроены на Render -> Environment)
-`DATABASE_URL`, `SECRET_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME` (`packproof-videos`), `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_PUBLIC_URL`, `RESEND_API_KEY`, `MAIL_FROM`.
+`DATABASE_URL`, `SECRET_KEY`, `ADMIN_EMAIL`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME` (`packproof-videos`), `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_PUBLIC_URL`, `RESEND_API_KEY`, `MAIL_FROM`.
 *(Локально в репозитории `.env` не хранится и не коммитится).*
 
 ## 5. Уже реализовано в продакшене
@@ -40,7 +41,8 @@
 - Сценарий **«Retouren-Check»** (`/inspection?mode=retoure&tracking_id=...` + `/api/upload-retoure`): фиксация вскрытия возвратной посылки на складе продавца (1 видео отправки + 1 видео возврата) и связка **«Versand → Retoure»** в `/report/...` с DSGVO-маскированием `customer_ref`.
 - Мгновенный поиск в кабинете (`/app`) по имени покупателя / номеру заказа, трек-номеру, дате и статусу возврата + кнопка `Retoure dokumentieren` / бейдж `Retoure geprüft`.
 - Автоудаление видео в Cloudflare R2 через 180 дней (максимальный срок PayPal Käuferschutz) с проверкой срока и корректной DSGVO-плашкой в `/report/...`.
-- Приватность DSGVO в браузере: запись строго без звука (`audio: false`), автоматическое локальное размытие лиц/головы на `<canvas>` через MediaPipe Face Detection (с безопасным fallback) до кодирования `MediaRecorder` (`videoBitsPerSecond: 750000`), принудительные немецкие подсказки HTML5-валидации во всех формах и актуальные `datenschutz.html` / `impressum.html` (Stand: November 2026).
+- Приватность DSGVO в браузере: запись строго без звука (`audio: false`), автоматическое локальное мозаикирование головы на `<canvas>` через `@mediapipe/tasks-vision` (`PoseLandmarker Lite` + `FaceDetector`, 10×10 px) до кодирования `MediaRecorder` (`videoBitsPerSecond: 750000`), принудительные немецкие подсказки HTML5-валидации во всех формах и актуальные `datenschutz.html` / `impressum.html` (Stand: November 2026).
+- Система квот (`video_credits`, стартовые 25 проверок, `unlimited_until`, `is_unlimited`), промокоды (`PromoCode`, `PromoRedemption`, `POST /api/promo/redeem`, закрытая панель `/admin/promos`), антифрод-реферальная программа (`PP-XXXXXX`, +15/+15 проверок после 3-й загрузки приглашённого), превью будущей сетки тарифов в кабинете и приветственное HTML-письмо через Resend.
 - Сброс пароля через Resend, блокировка одноразовых email-доменов, rate limiting и защита форм от повторной отправки.
 
 ## 6. План дальнейшей разработки (выполнять строго по порядку)

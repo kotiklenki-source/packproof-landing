@@ -557,13 +557,19 @@
     data-prefill-tracking="{{ prefill_tracking_id or '' }}"
     data-retoure-done="{{ 'true' if retoure_already_done else 'false' }}"
     data-retoure-error="{{ retoure_error or '' }}"
+    data-quota-exhausted="{{ 'true' if quota_exhausted else 'false' }}"
 >
     <div class="header-top">
         <div class="header-logo-group">
             <span class="ppi-badge">PPI</span>
             <div class="header"><h1><a href="/" title="PackProof Inspection">PackProof Inspection</a></h1></div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            {% if quota %}
+            <span id="quotaPill" style="font-size:0.74rem; font-weight:700; padding:5px 9px; border-radius:6px; {% if quota_exhausted %}background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.5); color:#fecaca;{% else %}background:rgba(34,197,94,0.12); border:1px solid rgba(34,197,94,0.4); color:#86efac;{% endif %}">
+                {{ quota.badge_text }}
+            </span>
+            {% endif %}
             <a href="/app" class="btn-home">Dashboard</a>
             <span style="font-size:0.75rem; color:var(--subtext); font-weight:700; border:1px solid #334155; padding:5px 8px; border-radius:6px;">DE</span>
         </div>
@@ -575,6 +581,22 @@
             Revisionssichere Verpackungsaufnahme für Verkäufer · 180 Tage Aufbewahrungsfrist (DSGVO / PayPal-Käuferschutz)
         {% endif %}
     </p>
+
+    {% if quota_exhausted %}
+    <div style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.5); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:0.95rem; font-weight:700; color:#fecaca;">
+            ⚠️ Ihr Prüfkontingent ist aufgebraucht (0 Prüfungen verfügbar)
+        </div>
+        <p style="margin:0; font-size:0.82rem; color:#e2e8f0; line-height:1.5;">
+            Um weitere Verpackungs- oder Retouren-Nachweise aufzuzeichnen, lösen Sie einfach einen kostenlosen
+            <b>Promo-Code</b> in Ihrem Dashboard ein oder laden Sie einen Händler-Kollegen über Ihren persönlichen
+            <b>Empfehlungslink</b> ein (<b>+15 Gratis-Prüfungen</b> nach der 3. Sendung Ihres Kontakts).
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="/app" class="btn-link btn-upload" style="flex:1;">🎁 Im Dashboard Promo-Code einlösen / Empfehlen →</a>
+        </div>
+    </div>
+    {% endif %}
 
     <div id="netBar" class="net-bar online">
         <span id="netBarText">🟢 Online — Direkte Versiegelung aktiv</span>
@@ -732,10 +754,12 @@
         <button
             type="button"
             id="recordBtn"
-            class="{% if retoure_error or retoure_already_done %}btn-locked{% else %}btn-start{% endif %}"
-            {% if retoure_error or retoure_already_done %}disabled{% endif %}
+            class="{% if retoure_error or retoure_already_done or quota_exhausted %}btn-locked{% else %}btn-start{% endif %}"
+            {% if retoure_error or retoure_already_done or quota_exhausted %}disabled{% endif %}
         >
-            {% if retoure_already_done %}
+            {% if quota_exhausted %}
+                🔒 Kontingent aufgebraucht (0 Prüfungen)
+            {% elif retoure_already_done %}
                 🔒 Retouren-Aufnahme bereits versiegelt
             {% elif retoure_error %}
                 🔒 Aufnahme nicht verfügbar
@@ -822,6 +846,7 @@
     const PREFILL_TRACKING_ID = rootEl?.dataset.prefillTracking || "";
     const RETOURE_DONE = rootEl?.dataset.retoureDone === "true";
     const RETOURE_ERROR = rootEl?.dataset.retoureError || "";
+    const QUOTA_EXHAUSTED = rootEl?.dataset.quotaExhausted === "true";
 
     const preview = document.getElementById('preview');
     const previewCanvas = document.getElementById('previewCanvas');
@@ -867,7 +892,7 @@
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
-    let isTakeLocked = RETOURE_DONE || Boolean(RETOURE_ERROR);
+    let isTakeLocked = RETOURE_DONE || Boolean(RETOURE_ERROR) || QUOTA_EXHAUSTED;
     let isSyncingQueue = false;
     let lapseInterval = null;
     let timerInterval = null;
@@ -2010,12 +2035,17 @@
 
             const certUrl = data.certificate_url || `${window.location.origin}${data.report_url || '/report/' + encodeURIComponent(data.tracking_id)}`;
             const reportPath = data.report_url || `/report/${encodeURIComponent(data.tracking_id)}`;
+            const quotaPillEl = document.getElementById('quotaPill');
+            if (quotaPillEl && data.quota && data.quota.badge_text) {
+                quotaPillEl.textContent = data.quota.badge_text;
+            }
             showSealedCertificate(
                 data.tracking_id,
                 certUrl,
                 reportPath,
                 data.sha256 || record.client_sha256,
-                recMode
+                recMode,
+                Boolean(data.referral_bonus_awarded)
             );
 
             return { ok: true, data };
@@ -2073,21 +2103,24 @@
         }
     }
 
-    function showSealedCertificate(trackingId, certificateUrl, reportPath, sha256Hash, mode = "packing") {
+    function showSealedCertificate(trackingId, certificateUrl, reportPath, sha256Hash, mode = "packing", referralBonusAwarded = false) {
         lastCertificateUrl = certificateUrl;
         lastCertificateHash = sha256Hash;
 
         localSealCard.style.display = "none";
+        const bonusNote = referralBonusAwarded
+            ? " 🎉 Empfehlungsbonus freigeschaltet: +15 Gratis-Prüfungen wurden Ihrem Konto gutgeschrieben!"
+            : "";
         if (mode === "retoure") {
             certBadgeText.textContent = "✅ Retouren-Eingangsprüfung versiegelt & verknüpft";
             certHeading.textContent = "Retouren-Check im Zertifikat dokumentiert";
             certSubtext.innerHTML = `Die Rücksendung für <strong style="color:#fff; font-family:monospace;">#${trackingId}</strong> ist ab sofort im Bereich „Versand → Retoure“ abrufbar.`;
-            showStatus("✅ Retouren-Video erfolgreich übertragen & mit dem Versandnachweis verknüpft!", "success");
+            showStatus("✅ Retouren-Video erfolgreich übertragen & mit dem Versandnachweis verknüpft!" + bonusNote, "success");
         } else {
             certBadgeText.textContent = "✅ Kryptografisch versiegelt & im Server-Register gespeichert";
             certHeading.textContent = "Digitales Verpackungszertifikat erstellt";
             certSubtext.innerHTML = `Ihr Verkäufernachweis für <strong style="color:#fff; font-family:monospace;">#${trackingId}</strong> ist sofort abrufbar (180 Tage Video-Aufbewahrung).`;
-            showStatus("✅ Verpackungsvideo erfolgreich übertragen & kryptografisch versiegelt!", "success");
+            showStatus("✅ Verpackungsvideo erfolgreich übertragen & kryptografisch versiegelt!" + bonusNote, "success");
         }
 
         certUrlDisplay.textContent = certificateUrl;

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="de" translate="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="google" content="notranslate">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PackProof — Promo-Codes &amp; VIP-Verwaltung</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-white min-h-screen antialiased">
+
+    <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex flex-wrap justify-between items-center gap-3" translate="no">
+        <div class="flex items-center gap-3">
+            <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-xs font-black px-2 py-0.5 rounded">PPI</span>
+            <span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold px-2.5 py-0.5 rounded">ADMIN</span>
+            <h1 class="text-lg sm:text-xl font-bold text-white">Promo-Code-Generator &amp; VIP-Partner</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+            <a href="/admin" class="text-slate-300 hover:text-white transition">🛡️ Admin-Übersicht</a>
+            <a href="/app" class="text-sky-400 hover:underline">← Zum Dashboard</a>
+            <a href="/logout" class="text-rose-400 hover:underline">Abmelden</a>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto p-5 sm:p-6 md:p-10 space-y-8" translate="no">
+
+        {% if created_code %}
+        <div class="bg-emerald-500/15 border border-emerald-500/50 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-sm text-emerald-200">
+                ✅ Neuer Promo-Code erfolgreich erstellt:
+                <span class="font-mono font-extrabold text-white bg-slate-950 border border-emerald-500/40 px-2.5 py-1 rounded ml-1 select-all">{{ created_code }}</span>
+            </div>
+            <button
+                type="button"
+                data-copy-value="{{ created_code }}"
+                onclick="copyAdminCode(this)"
+                class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition cursor-pointer"
+            >
+                📋 Code kopieren
+            </button>
+        </div>
+        {% endif %}
+
+        {% if updated_msg %}
+        <div class="bg-sky-500/15 border border-sky-500/50 rounded-xl p-4 text-sm text-sky-200">
+            ✅ Status aktualisiert: <strong>{{ updated_msg }}</strong>
+        </div>
+        {% endif %}
+
+        {% if error_msg %}
+        <div class="bg-rose-500/15 border border-rose-500/50 rounded-xl p-4 text-sm text-rose-200">
+            ⚠️ {{ error_msg }}
+        </div>
+        {% endif %}
+
+        <!-- 1. Promo-Code Generator -->
+        <section class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-5">
+            <div>
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <span>🎟️</span>
+                    <span>Neuen Promo-Code generieren</span>
+                </h2>
+                <p class="text-xs text-slate-400 mt-1">
+                    Erstellen Sie einmalige oder mehrfach nutzbare Gutscheincodes für zusätzliche Prüfungen oder zeitlich begrenzten Pro-Unbegrenzt-Zugang.
+                </p>
+            </div>
+
+            <form action="/admin/promos/create" method="POST" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                <div class="space-y-1.5">
+                    <label for="bonusType" class="block text-xs font-semibold text-slate-300">Bonus-Typ</label>
+                    <select
+                        id="bonusType"
+                        name="bonus_type"
+                        onchange="updatePresetHints()"
+                        class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-sky-400"
+                    >
+                        <option value="credits">Anzahl Prüfungen (Credits)</option>
+                        <option value="days">Tage unbegrenzt (Pro-Zeitraum)</option>
+                    </select>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="bonusValue" class="block text-xs font-semibold text-slate-300" id="bonusValueLabel">Anzahl Prüfungen</label>
+                    <input
+                        type="number"
+                        id="bonusValue"
+                        name="bonus_value"
+                        min="1"
+                        max="100000"
+                        value="50"
+                        required
+                        oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')"
+                        oninput="this.setCustomValidity('')"
+                        class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm font-mono text-white focus:outline-none focus:border-sky-400"
+                    >
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="maxUses" class="block text-xs font-semibold text-slate-300">Max. Aktivierungen</label>
+                    <input
+                        type="number"
+                        id="maxUses"
+                        name="max_uses"
+                        min="1"
+                        max="100000"
+                        value="1"
+                        required
+                        oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')"
+                        oninput="this.setCustomValidity('')"
+                        class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm font-mono text-white focus:outline-none focus:border-sky-400"
+                    >
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="codePrefix" class="block text-xs font-semibold text-slate-300">Eigener Präfix (optional)</label>
+                    <input
+                        type="text"
+                        id="codePrefix"
+                        name="prefix"
+                        maxlength="18"
+                        placeholder="z. B. PARTNER / BETA"
+                        class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-sky-400"
+                    >
+                </div>
+
+                <div>
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition shadow-md cursor-pointer">
+                        + Code erstellen
+                    </button>
+                </div>
+            </form>
+
+            <!-- Schnellauswahl-Buttons -->
+            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <span class="text-slate-400">Schnellauswahl:</span>
+                <button type="button" onclick="applyPreset('credits', 30)" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sky-300 cursor-pointer">+30 Prüfungen</button>
+                <button type="button" onclick="applyPreset('credits', 50)" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sky-300 cursor-pointer">+50 Prüfungen</button>
+                <button type="button" onclick="applyPreset('credits', 100)" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sky-300 cursor-pointer">+100 Prüfungen</button>
+                <button type="button" onclick="applyPreset('days', 14)" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-700 text-emerald-300 cursor-pointer">14 Tage unbegrenzt</button>
+                <button type="button" onclick="applyPreset('days', 30)" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-700 text-emerald-300 cursor-pointer">30 Tage unbegrenzt</button>
+                <button type="button" onclick="applyPreset('days', 90)" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-700 text-emerald-300 cursor-pointer">90 Tage unbegrenzt</button>
+            </div>
+        </section>
+
+        <!-- 2. Tabelle aller erstellten Promo-Codes -->
+        <section class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden shadow-xl">
+            <div class="p-5 border-b border-slate-700 flex justify-between items-center">
+                <h2 class="text-lg font-bold text-white">Erstellte Promo-Codes ({{ promos|length }})</h2>
+                <span class="text-xs text-slate-400">Mehrfach-Einlösung pro Nutzer automatisch gesperrt</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-900/70 text-slate-400 text-xs uppercase">
+                        <tr>
+                            <th class="px-5 py-3">Code</th>
+                            <th class="px-5 py-3">Bonus</th>
+                            <th class="px-5 py-3">Nutzung</th>
+                            <th class="px-5 py-3">Erstellt am</th>
+                            <th class="px-5 py-3 text-right">Aktion</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700">
+                        {% for p in promos %}
+                        <tr class="hover:bg-slate-700/25">
+                            <td class="px-5 py-3.5 font-mono font-bold text-sky-300">{{ p.code }}</td>
+                            <td class="px-5 py-3.5">
+                                {% if p.bonus_type == 'credits' %}
+                                    <span class="text-xs bg-sky-500/15 border border-sky-500/35 text-sky-300 px-2.5 py-1 rounded-full font-semibold">+{{ p.bonus_value }} Prüfungen</span>
+                                {% else %}
+                                    <span class="text-xs bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 px-2.5 py-1 rounded-full font-semibold">{{ p.bonus_value }} Tage unbegrenzt</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-5 py-3.5">
+                                {% if p.used_count >= p.max_uses %}
+                                    <span class="text-xs bg-rose-500/15 text-rose-300 border border-rose-500/35 px-2.5 py-0.5 rounded-full font-mono">{{ p.used_count }} / {{ p.max_uses }} (aufgebraucht)</span>
+                                {% else %}
+                                    <span class="text-xs bg-slate-900 text-slate-200 border border-slate-600 px-2.5 py-0.5 rounded-full font-mono">{{ p.used_count }} / {{ p.max_uses }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-5 py-3.5 text-xs text-slate-400 font-mono">
+                                {{ p.created_at.strftime('%d.%m.%Y %H:%M') if p.created_at else '-' }}
+                            </td>
+                            <td class="px-5 py-3.5 text-right">
+                                <button
+                                    type="button"
+                                    data-copy-value="{{ p.code }}"
+                                    onclick="copyAdminCode(this)"
+                                    class="text-xs bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 px-3 py-1.5 rounded-lg transition cursor-pointer"
+                                >
+                                    📋 Kopieren
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="px-5 py-8 text-center text-slate-400 text-sm">
+                                Noch keine Promo-Codes erstellt.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 3. Registrierte Händler & 1-Klick VIP-Partner-Schalter -->
+        <section class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden shadow-xl">
+            <div class="p-5 border-b border-slate-700 flex justify-between items-center flex-wrap gap-2">
+                <h2 class="text-lg font-bold text-white">Registrierte Händler &amp; VIP-Partner-Zugang ({{ user_rows|length }})</h2>
+                <span class="text-xs text-slate-400">1-Klick-Schalter für dauerhaften VIP-Unbegrenzt-Status</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-900/70 text-slate-400 text-xs uppercase">
+                        <tr>
+                            <th class="px-5 py-3">Händler (E-Mail)</th>
+                            <th class="px-5 py-3">Empfehlungscode</th>
+                            <th class="px-5 py-3">Aktuelles Kontingent</th>
+                            <th class="px-5 py-3">Sendungen</th>
+                            <th class="px-5 py-3 text-right">VIP-Partner</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700">
+                        {% for row in user_rows %}
+                        <tr class="hover:bg-slate-700/25">
+                            <td class="px-5 py-3.5">
+                                <div class="font-medium text-white">{{ row.user.email }}</div>
+                                <div class="flex items-center gap-1.5 mt-1">
+                                    {% if row.user.is_admin %}
+                                        <span class="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded font-bold">ADMIN</span>
+                                    {% endif %}
+                                    {% if row.user.is_unlimited %}
+                                        <span class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded font-bold">VIP-PARTNER</span>
+                                    {% endif %}
+                                    <span class="text-[11px] text-slate-500">#{{ row.user.id }}</span>
+                                </div>
+                            </td>
+                            <td class="px-5 py-3.5 font-mono text-xs text-sky-300">{{ row.user.referral_code or '-' }}</td>
+                            <td class="px-5 py-3.5 text-xs font-semibold {% if row.quota.has_unlimited %}text-emerald-400{% elif row.quota.credits == 0 %}text-rose-400{% else %}text-slate-200{% endif %}">
+                                {{ row.quota.badge_text }}
+                            </td>
+                            <td class="px-5 py-3.5 font-mono text-xs text-slate-300">{{ row.inspections_count }}</td>
+                            <td class="px-5 py-3.5 text-right">
+                                <form action="/admin/users/{{ row.user.id }}/toggle-unlimited" method="POST" class="inline">
+                                    {% if row.user.is_unlimited %}
+                                        <button type="submit" class="text-xs bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer">
+                                            🔒 VIP entziehen
+                                        </button>
+                                    {% else %}
+                                        <button type="submit" class="text-xs bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer">
+                                            ⭐ VIP unbegrenzt erteilen
+                                        </button>
+                                    {% endif %}
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        function updatePresetHints() {
+            const typeSel = document.getElementById('bonusType');
+            const lbl = document.getElementById('bonusValueLabel');
+            if (!typeSel || !lbl) return;
+            lbl.textContent = (typeSel.value === 'days') ? 'Anzahl Tage unbegrenzt' : 'Anzahl Prüfungen';
+        }
+
+        function applyPreset(type, val) {
+            const typeSel = document.getElementById('bonusType');
+            const valInput = document.getElementById('bonusValue');
+            if (typeSel) typeSel.value = type;
+            if (valInput) valInput.value = val;
+            updatePresetHints();
+        }
+
+        async function copyAdminCode(btnEl) {
+            const code = btnEl?.dataset.copyValue || '';
+            if (!code) return;
+            let ok = false;
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(code);
+                    ok = true;
+                } catch (e) { ok = false; }
+            }
+            if (!ok) {
+                const ta = document.createElement('textarea');
+                ta.value = code;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+                document.body.removeChild(ta);
+            }
+            if (ok) {
+                const orig = btnEl.textContent;
+                btnEl.textContent = '✓ Kopiert!';
+                setTimeout(() => { btnEl.textContent = orig; }, 1800);
+            }
+        }
+    </script>
+</body>
+</html>
