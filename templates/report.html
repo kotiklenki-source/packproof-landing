@@ -4,8 +4,13 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/ppi-icon.svg">
     <title>Digitales Verpackungszertifikat — #{{ inspection.tracking_id }} | PackProof Inspection</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include "_mobile_base_styles.html" %}
     <style>
         @media print {
             body {
@@ -44,11 +49,15 @@
         }
     </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen py-6 sm:py-10 px-4 antialiased">
+<body class="bg-slate-900 text-slate-100 min-h-screen antialiased">
 
-    <div class="max-w-4xl mx-auto space-y-6">
-        <!-- Obere Navigation -->
-        <header class="no-print flex flex-wrap justify-between items-center gap-3" translate="no">
+    {% set drawer_page = 'report' %}
+    {% set drawer_show_quota = false %}
+    {% include "_mobile_drawer.html" %}
+
+    <div class="max-w-4xl mx-auto px-3.5 sm:px-4 py-4 sm:py-10 space-y-5 sm:space-y-6">
+        <!-- Obere Navigation (Desktop >= 768px) -->
+        <header class="no-print hidden md:flex flex-wrap justify-between items-center gap-3" translate="no">
             <a href="/" class="flex items-center gap-2.5 text-sky-400 hover:text-sky-300 font-extrabold text-lg sm:text-xl transition">
                 <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-xs font-black tracking-wider px-2.5 py-0.5 rounded-md">PPI</span>
                 <span>PackProof Inspection</span>
@@ -81,8 +90,30 @@
             </div>
         </header>
 
+        <!-- Kompakte Aktionsleiste für Smartphones (< 768px) -->
+        <div class="no-print grid grid-cols-2 gap-2 md:hidden" translate="no">
+            <button
+                type="button"
+                data-copy-value="{{ certificate_url }}"
+                data-default-label="Link kopieren"
+                onclick="copyFromButton(this)"
+                class="min-h-[48px] inline-flex items-center justify-center gap-1.5 text-xs bg-sky-500/15 active:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-semibold px-3 py-2 rounded-xl transition cursor-pointer"
+            >
+                <span>🔗</span>
+                <span class="copy-label">Link kopieren</span>
+            </button>
+            <button
+                type="button"
+                onclick="window.print()"
+                class="min-h-[48px] inline-flex items-center justify-center gap-1.5 text-xs bg-slate-800 active:bg-slate-700 border border-slate-700 text-slate-200 font-semibold px-3 py-2 rounded-xl transition cursor-pointer"
+            >
+                <span>📄</span>
+                <span>Als PDF drucken</span>
+            </button>
+        </div>
+
         <!-- Hauptkarte: Digitales Verpackungszertifikat -->
-        <main class="print-card bg-slate-800 border border-slate-700 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+        <main class="print-card bg-slate-800 border border-slate-700 rounded-2xl p-4 sm:p-8 shadow-2xl space-y-5 sm:space-y-6">
 
             <!-- Kopfzeile des Zertifikats -->
             <div class="border-b border-slate-700 pb-6 space-y-4">
@@ -371,7 +402,7 @@
                             playsinline
                             preload="metadata"
                             onerror="handleVideoUnavailable('packing')"
-                            class="w-full max-h-[540px] bg-black"
+                            class="w-full max-h-[42vh] sm:max-h-[540px] bg-black"
                         >
                             Ihr Browser unterstützt die Wiedergabe dieses Videoformats nicht.
                         </video>
@@ -522,7 +553,7 @@
                             playsinline
                             preload="metadata"
                             onerror="handleVideoUnavailable('retoure')"
-                            class="w-full max-h-[540px] bg-black"
+                            class="w-full max-h-[42vh] sm:max-h-[540px] bg-black"
                         >
                             Ihr Browser unterstützt die Wiedergabe dieses Videoformats nicht.
                         </video>

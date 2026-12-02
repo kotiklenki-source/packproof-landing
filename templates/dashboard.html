@@ -4,8 +4,13 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/ppi-icon.svg">
     <title>PackProof Inspection — Verkäufer-Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include "_mobile_base_styles.html" %}
 </head>
 <body class="bg-slate-900 text-white min-h-screen flex antialiased">
 
@@ -61,33 +66,32 @@
     </aside>
 
     <!-- Hauptbereich -->
-    <main class="flex-1 flex flex-col min-h-screen overflow-y-auto">
-        <header class="bg-slate-800 border-b border-slate-700 px-4 sm:px-6 py-4 flex flex-wrap justify-between items-center md:justify-end gap-3" translate="no">
-            <a href="/" class="flex items-center gap-2 text-sm md:hidden text-sky-400 font-bold">
-                <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-[10px] font-black px-1.5 py-0.5 rounded">PPI</span>
-                <span>PackProof</span>
-            </a>
+    <main class="flex-1 flex flex-col min-h-screen min-w-0 overflow-y-auto">
+        {% set drawer_page = 'dashboard' %}
+        {% set drawer_show_quota = true %}
+        {% include "_mobile_drawer.html" %}
+
+        <header class="hidden md:flex bg-slate-800 border-b border-slate-700 px-4 sm:px-6 py-4 justify-end items-center gap-3" translate="no">
             <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-                {% if is_admin %}
+                {% if user and user.is_admin %}
                 <a href="/admin/promos" class="inline-flex items-center gap-1.5 text-xs bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/50 px-3.5 py-1.5 rounded-full font-bold transition shadow-sm">
                     <span>🎟️</span>
                     <span>Admin: Promo-Codes</span>
                 </a>
                 {% endif %}
                 <span class="text-xs bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 px-3 py-1 rounded-full font-medium">Tarif: {{ plan_display or role }}</span>
-                <a href="/logout" class="md:hidden text-xs bg-rose-600/20 text-rose-400 px-3 py-1 rounded-full">Abmelden</a>
             </div>
         </header>
 
-        <!-- Mobile Navigation -->
-        <div class="md:hidden bg-slate-800/80 border-b border-slate-700 px-4 py-2 flex gap-2 overflow-x-auto" translate="no">
-            <button type="button" onclick="switchSection('aufnahme')" id="mnav-aufnahme" class="shrink-0 text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-medium">📹 Aufnahme</button>
-            <button type="button" onclick="switchSection('sendungen')" id="mnav-sendungen" class="shrink-0 text-xs px-3 py-1.5 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700">📦 Sendungen ({{ inspections|length }})</button>
-            <button type="button" onclick="switchSection('streitfall')" id="mnav-streitfall" class="shrink-0 text-xs px-3 py-1.5 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700">⚖️ Streitfall</button>
-            <button type="button" onclick="switchSection('tarif')" id="mnav-tarif" class="shrink-0 text-xs px-3 py-1.5 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700">⭐ Tarif</button>
+        <!-- Mobile Bereichs-Tabs -->
+        <div class="md:hidden bg-slate-800/80 border-b border-slate-700 px-3 py-2 flex gap-2 overflow-x-auto" translate="no">
+            <button type="button" onclick="switchSection('aufnahme')" id="mnav-aufnahme" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg bg-indigo-600 text-white font-semibold">📹 Aufnahme</button>
+            <button type="button" onclick="switchSection('sendungen')" id="mnav-sendungen" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700 font-medium">📦 Sendungen ({{ inspections|length }})</button>
+            <button type="button" onclick="switchSection('streitfall')" id="mnav-streitfall" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700 font-medium">⚖️ Streitfall</button>
+            <button type="button" onclick="switchSection('tarif')" id="mnav-tarif" class="shrink-0 min-h-[44px] text-xs px-3.5 py-2 rounded-lg text-slate-300 bg-slate-900/60 border border-slate-700 font-medium">⭐ Tarif</button>
         </div>
 
-        <div class="p-5 sm:p-6 md:p-10 max-w-5xl w-full mx-auto flex-1 space-y-6">
+        <div class="p-4 sm:p-6 md:p-10 max-w-5xl w-full mx-auto flex-1 space-y-5 sm:space-y-6">
 
             <!-- Kompakte Statistik-, Kontingent- & Archivstatus-Leiste -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" translate="no">
@@ -134,7 +138,7 @@
                         </h3>
                         <span class="text-[11px] text-slate-400">Gratis-Prüfungen oder Pro-Tage</span>
                     </div>
-                    <form id="promoRedeemForm" action="/api/promo/redeem" method="POST" onsubmit="return submitPromoCode(event)" class="flex gap-2">
+                    <form id="promoRedeemForm" action="/api/promo/redeem" method="POST" onsubmit="return submitPromoCode(event)" class="flex flex-col sm:flex-row gap-2">
                         <input
                             type="text"
                             id="promoCodeInput"
@@ -144,17 +148,17 @@
                             oninput="this.setCustomValidity('')"
                             placeholder="z. B. PP-BETA50"
                             autocomplete="off"
-                            class="flex-1 min-w-0 px-3.5 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                            class="flex-1 min-w-0 min-h-[48px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                         >
                         <button
                             type="submit"
                             id="promoSubmitBtn"
-                            class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition cursor-pointer"
+                            class="w-full sm:w-auto shrink-0 min-h-[48px] sm:min-h-0 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-4 py-2.5 sm:py-2 rounded-lg transition cursor-pointer"
                         >
                             Einlösen
                         </button>
                     </form>
-                    <div id="promoFeedback" class="hidden text-xs rounded-lg px-3 py-2"></div>
+                    <div id="promoFeedback" class="hidden text-xs rounded-lg px-3 py-2 ppi-wrap-anywhere"></div>
                 </div>
 
                 <!-- Händler empfehlen (+15 Prüfungen) -->
@@ -168,8 +172,8 @@
                             Geworben: <strong class="text-slate-200">{{ referred_count }}</strong> · Boni: <strong class="text-emerald-400">{{ paid_referrals_count }}</strong>
                         </span>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <div class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-sky-300 truncate select-all">
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <div class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 sm:py-2 text-xs font-mono text-sky-300 ppi-wrap-anywhere sm:truncate select-all">
                             {{ referral_url }}
                         </div>
                         <button
@@ -177,7 +181,7 @@
                             id="copyReferralBtn"
                             data-copy-value="{{ referral_url }}"
                             onclick="copyReferralLink(this)"
-                            class="shrink-0 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 text-xs font-semibold px-3 py-2 rounded-lg transition cursor-pointer"
+                            class="w-full sm:w-auto shrink-0 min-h-[48px] sm:min-h-0 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 text-xs sm:text-xs font-semibold px-3.5 py-2.5 sm:py-2 rounded-lg transition cursor-pointer"
                         >
                             🔗 Kopieren
                         </button>
@@ -201,7 +205,7 @@
                             <p class="font-medium text-white">Neue Verpackungsaufnahme starten (Ein-Take-Verfahren)</p>
                             <p class="text-xs text-slate-400 mt-0.5">Inkl. Sendungs- oder Auftragsnummer, optionalem Kundennamen, SHA-256-Hash &amp; Zertifikatslink (/report/...).</p>
                         </div>
-                        <a href="/inspection" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg font-medium transition shadow-md inline-block text-center shrink-0">
+                        <a href="/inspection" class="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg font-semibold transition shadow-md text-center shrink-0">
                             Inspektion starten →
                         </a>
                     </div>
@@ -336,7 +340,7 @@
                         <label class="block text-sm font-medium text-slate-300 mb-1">Beschreibung / Fallnummer</label>
                         <textarea name="description" rows="3" required oninvalid="this.setCustomValidity('Bitte füllen Sie dieses Feld aus.')" oninput="this.setCustomValidity('')" class="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500" placeholder="z. B. PayPal-Fall #PP-..., Käufer behauptet leeres Paket / abweichende Rücksendung..."></textarea>
                     </div>
-                    <button type="submit" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-medium py-2.5 rounded-lg transition cursor-pointer">Streitfall-Notiz speichern</button>
+                    <button type="submit" class="w-full min-h-[48px] bg-rose-600 hover:bg-rose-500 text-white font-semibold py-2.5 rounded-lg transition cursor-pointer">Streitfall-Notiz speichern</button>
                 </form>
             </section>
 
@@ -387,8 +391,8 @@
     </main>
 
     <!-- Modal: Tarife & Kontingente -->
-    <div id="tarifModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" translate="no" onclick="if (event.target === this) closeTarifModal()">
-        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5">
+    <div id="tarifModal" class="hidden fixed inset-0 z-[1050] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" translate="no" onclick="if (event.target === this) closeTarifModal()">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-5">
             <div class="flex items-start justify-between gap-4 border-b border-slate-700 pb-4">
                 <div>
                     <h3 class="text-xl font-bold text-white">💎 Tarife &amp; Kontingente</h3>
@@ -573,6 +577,7 @@
                 if (data.quota) {
                     const badgeEl = document.getElementById('dashboardQuotaBadge');
                     const planEl = document.getElementById('dashboardPlanDisplay');
+                    const mobPill = document.getElementById('mobileQuotaPill');
                     if (badgeEl && data.quota.badge_text) {
                         badgeEl.textContent = data.quota.badge_text;
                         badgeEl.classList.remove('text-rose-300');
@@ -580,6 +585,11 @@
                     }
                     if (planEl && data.quota.plan_display) {
                         planEl.textContent = 'Tarif: ' + data.quota.plan_display;
+                    }
+                    if (mobPill && data.quota.mobile_badge) {
+                        mobPill.textContent = data.quota.mobile_badge;
+                        mobPill.title = data.quota.badge_text || '';
+                        mobPill.classList.toggle('exhausted', !data.quota.can_record);
                     }
                 }
             } catch (err) {
@@ -591,6 +601,13 @@
             }
             return false;
         }
+
+        (function () {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('open') === 'tarife') {
+                openTarifModal();
+            }
+        })();
     </script>
 </body>
 </html>

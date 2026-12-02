@@ -1,0 +1,178 @@
+<!-- Mobile Topbar (< 768px) -->
+<div class="ppi-mobile-topbar no-print" translate="no">
+    <button
+        type="button"
+        id="ppiDrawerOpenBtn"
+        class="ppi-burger-btn"
+        onclick="openPpiDrawer()"
+        aria-label="Menü öffnen"
+        aria-controls="ppiMobileDrawer"
+        aria-expanded="false"
+    >
+        ☰
+    </button>
+
+    <a href="/app" class="ppi-mobile-brand" title="PackProof Inspection">
+        <span class="ppi-mobile-brand-badge">PPI</span>
+        <span>PackProof Inspection</span>
+    </a>
+
+    <div class="ppi-mobile-right">
+        {% if drawer_show_quota and quota %}
+        <button
+            type="button"
+            id="mobileQuotaPill"
+            onclick="{% if drawer_page == 'dashboard' %}openTarifModal(){% else %}window.location.href='/app?open=tarife'{% endif %}"
+            class="ppi-mobile-quota-pill {% if not quota.can_record %}exhausted{% endif %}"
+            title="{{ quota.badge_text }}"
+        >
+            {{ quota.mobile_badge }}
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Dunkler Hintergrund (Backdrop) -->
+<div
+    id="ppiDrawerBackdrop"
+    class="ppi-drawer-backdrop no-print"
+    onclick="closePpiDrawer()"
+    aria-hidden="true"
+></div>
+
+<!-- Ausfahrbares Seitenmenü (Links, max 82vw, z-index 1000) -->
+<aside
+    id="ppiMobileDrawer"
+    class="ppi-drawer no-print"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Hauptnavigation"
+    aria-hidden="true"
+    translate="no"
+>
+    <div class="ppi-drawer-header">
+        <a href="/" class="ppi-mobile-brand" style="justify-content:flex-start;">
+            <span class="ppi-mobile-brand-badge">PPI</span>
+            <span>PackProof Inspection</span>
+        </a>
+        <button
+            type="button"
+            class="ppi-drawer-close"
+            onclick="closePpiDrawer()"
+            aria-label="Menü schließen"
+        >
+            ✕
+        </button>
+    </div>
+
+    {% if user %}
+    <div class="ppi-drawer-user">
+        Angemeldet als:
+        <strong>{{ user.email }}</strong>
+    </div>
+    {% endif %}
+
+    <nav class="ppi-drawer-nav">
+        <a href="/app" class="ppi-drawer-item {% if drawer_page == 'dashboard' %}active{% endif %}">
+            <span>🏠</span>
+            <span>Übersicht</span>
+        </a>
+
+        <a href="/inspection" class="ppi-drawer-item {% if drawer_page == 'inspection' %}active{% endif %}">
+            <span>📹</span>
+            <span>Neue Sendung prüfen</span>
+        </a>
+
+        {% if drawer_page == 'dashboard' %}
+        <button
+            type="button"
+            class="ppi-drawer-item"
+            onclick="closePpiDrawer(); if (typeof openTarifModal === 'function') openTarifModal();"
+        >
+            <span>💎</span>
+            <span>Tarife &amp; Kontingente</span>
+        </button>
+        {% else %}
+        <a href="/app?open=tarife" class="ppi-drawer-item">
+            <span>💎</span>
+            <span>Tarife &amp; Kontingente</span>
+        </a>
+        {% endif %}
+
+        {% if user and user.is_admin %}
+        <a href="/admin/promos" class="ppi-drawer-item admin {% if drawer_page == 'admin_promos' %}active{% endif %}">
+            <span>🎟️</span>
+            <span>Admin: Promo-Codes</span>
+        </a>
+        {% endif %}
+
+        <div class="ppi-drawer-divider"></div>
+
+        <a href="/datenschutz" class="ppi-drawer-item legal">
+            <span>🛡️</span>
+            <span>Datenschutz</span>
+        </a>
+        <a href="/impressum" class="ppi-drawer-item legal">
+            <span>📄</span>
+            <span>Impressum</span>
+        </a>
+    </nav>
+
+    <div class="ppi-drawer-footer">
+        {% if user %}
+        <a href="/logout" class="ppi-drawer-logout">
+            <span>🚪</span>
+            <span>Abmelden</span>
+        </a>
+        {% else %}
+        <a href="/login" class="ppi-drawer-login">
+            <span>🔐</span>
+            <span>Anmelden</span>
+        </a>
+        {% endif %}
+    </div>
+</aside>
+
+<script>
+    (function () {
+        if (window.__ppiDrawerInit) return;
+        window.__ppiDrawerInit = true;
+
+        window.openPpiDrawer = function () {
+            const drawer = document.getElementById('ppiMobileDrawer');
+            const backdrop = document.getElementById('ppiDrawerBackdrop');
+            const btn = document.getElementById('ppiDrawerOpenBtn');
+            if (!drawer || !backdrop) return;
+            drawer.classList.add('open');
+            backdrop.classList.add('open');
+            drawer.setAttribute('aria-hidden', 'false');
+            backdrop.setAttribute('aria-hidden', 'false');
+            if (btn) btn.setAttribute('aria-expanded', 'true');
+            document.documentElement.classList.add('ppi-drawer-open');
+            document.body.classList.add('ppi-drawer-open');
+        };
+
+        window.closePpiDrawer = function () {
+            const drawer = document.getElementById('ppiMobileDrawer');
+            const backdrop = document.getElementById('ppiDrawerBackdrop');
+            const btn = document.getElementById('ppiDrawerOpenBtn');
+            if (!drawer || !backdrop) return;
+            drawer.classList.remove('open');
+            backdrop.classList.remove('open');
+            drawer.setAttribute('aria-hidden', 'true');
+            backdrop.setAttribute('aria-hidden', 'true');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+            document.documentElement.classList.remove('ppi-drawer-open');
+            document.body.classList.remove('ppi-drawer-open');
+        };
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                const drawer = document.getElementById('ppiMobileDrawer');
+                if (drawer && drawer.classList.contains('open')) {
+                    window.closePpiDrawer();
+                }
+            }
+        });
+    })();
+</script>

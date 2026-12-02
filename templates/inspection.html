@@ -4,7 +4,12 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/ppi-icon.svg">
     <title>PackProof Inspektion — Verpackungsnachweis (Verkäufer)</title>
+    {% include "_mobile_base_styles.html" %}
     <style>
         :root {
             --bg-color: #0f172a;
@@ -28,8 +33,8 @@
             background-color: var(--bg-color);
             color: var(--text-color);
             display: flex;
-            justify-content: center;
-            align-items: flex-start;
+            flex-direction: column;
+            align-items: center;
             min-height: 100vh;
             margin: 0;
             padding: 20px;
@@ -545,9 +550,97 @@
             flex-direction: column;
             gap: 6px;
         }
+
+        .btn-switch-cam {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 12;
+            padding: 7px 11px;
+            min-height: 38px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.86);
+            border: 1px solid rgba(56, 189, 248, 0.55);
+            color: #e0f2fe;
+            font-size: 0.75rem;
+            font-weight: 700;
+            backdrop-filter: blur(4px);
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn-switch-cam:hover:not(:disabled) {
+            background: rgba(30, 41, 59, 0.96);
+        }
+
+        @media (max-width: 767.98px) {
+            body {
+                padding: 0;
+                align-items: stretch;
+            }
+            .container {
+                max-width: 100%;
+                border-radius: 0;
+                border-left: none;
+                border-right: none;
+                border-top: none;
+                box-shadow: none;
+                padding: 12px 14px 22px;
+                gap: 11px;
+            }
+            .header-top {
+                display: none !important;
+            }
+            .subtitle {
+                margin: 0;
+                font-size: 0.78rem;
+            }
+            .net-bar {
+                padding: 6px 10px;
+                font-size: 0.72rem;
+                flex-wrap: wrap;
+            }
+            .privacy-bar {
+                padding: 8px 10px;
+                gap: 6px;
+            }
+            .video-wrapper {
+                aspect-ratio: auto;
+                height: 38vh;
+                max-height: 42vh;
+                min-height: 200px;
+            }
+            .tech-overlay {
+                font-size: 0.65rem;
+                padding: 3px 7px;
+                bottom: 8px;
+                right: 8px;
+                max-width: calc(100% - 16px);
+            }
+            .single-take-notice {
+                padding: 7px 10px;
+                font-size: 0.72rem;
+            }
+            #recordBtn {
+                width: 100% !important;
+                min-height: 54px !important;
+                font-size: 1.02rem !important;
+                border-radius: 12px;
+            }
+            .btn-full,
+            .btn-upload,
+            .btn-warning,
+            .btn-secondary,
+            .btn-copy-accent,
+            .btn-start {
+                min-height: 48px;
+            }
+        }
     </style>
 </head>
 <body>
+
+{% set drawer_page = 'inspection' %}
+{% set drawer_show_quota = true %}
+{% include "_mobile_drawer.html" %}
 
 <div
     id="inspectionRoot"
@@ -736,6 +829,15 @@
             <div class="rec-dot"></div>
             <span id="recText">REC 00:00</span>
         </div>
+        <button
+            type="button"
+            id="switchCameraBtn"
+            class="btn-switch-cam"
+            onclick="switchCamera()"
+            title="Zwischen Rück- und Frontkamera wechseln"
+        >
+            🔄 Kamera wechseln
+        </button>
         <div id="techOverlay" class="tech-overlay">🔇 Ohne Ton (DSGVO) · 🛡️ Gesichtsschutz · 750 kbit/s</div>
         <video id="preview" autoplay muted playsinline></video>
         <canvas id="previewCanvas"></canvas>
@@ -888,7 +990,12 @@
     const copyCertLinkBtn = document.getElementById('copyCertLinkBtn');
     const copyCertHashBtn = document.getElementById('copyCertHashBtn');
 
+    const switchCameraBtn = document.getElementById('switchCameraBtn');
+
     let stream = null;
+    let currentFacingMode = "environment";
+    let currentVideoDeviceId = null;
+    let isSwitchingCamera = false;
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
@@ -1643,36 +1750,104 @@
         requestAnimationFrame(renderFrame);
     }
 
-    async function initCamera() {
+    function stopCurrentCameraTracks() {
+        if (stream) {
+            try {
+                stream.getTracks().forEach(track => track.stop());
+            } catch (e) {}
+            stream = null;
+        }
+    }
+
+    function bindCameraStream(nextStream) {
+        stream = nextStream;
+        trackedHeads = [];
+        const vTrack = stream.getVideoTracks()[0];
+        if (vTrack && typeof vTrack.getSettings === "function") {
+            const settings = vTrack.getSettings() || {};
+            if (settings.deviceId) {
+                currentVideoDeviceId = settings.deviceId;
+            }
+            if (settings.facingMode === "user" || settings.facingMode === "environment") {
+                currentFacingMode = settings.facingMode;
+            }
+        }
+        preview.srcObject = stream;
+        preview.onloadedmetadata = () => {
+            preview.play().catch(() => {});
+            syncCanvasDimensions();
+            startCanvasPipeline();
+        };
+    }
+
+    async function initCamera(preferredFacing = currentFacingMode, explicitDeviceId = null) {
+        stopCurrentCameraTracks();
+        const videoConstraints = explicitDeviceId
+            ? {
+                deviceId: { exact: explicitDeviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            }
+            : {
+                facingMode: { ideal: preferredFacing },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            };
+
         try {
-            stream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                    facingMode: { ideal: "environment" },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                },
+            const nextStream = await navigator.mediaDevices.getUserMedia({
+                video: videoConstraints,
                 audio: false
             });
-            preview.srcObject = stream;
-            preview.onloadedmetadata = () => {
-                preview.play().catch(() => {});
-                syncCanvasDimensions();
-                startCanvasPipeline();
-            };
+            bindCameraStream(nextStream);
+            return true;
         } catch (err) {
             try {
-                stream = await navigator.mediaDevices.getUserMedia({
+                const fallbackStream = await navigator.mediaDevices.getUserMedia({
                     video: true,
                     audio: false
                 });
-                preview.srcObject = stream;
-                preview.onloadedmetadata = () => {
-                    preview.play().catch(() => {});
-                    syncCanvasDimensions();
-                    startCanvasPipeline();
-                };
+                bindCameraStream(fallbackStream);
+                return true;
             } catch (fallbackErr) {
                 showStatus("Kamera-Zugriff fehlgeschlagen: " + fallbackErr.message, "error");
+                return false;
+            }
+        }
+    }
+
+    async function switchCamera() {
+        if (isRecording || isSwitchingCamera) return;
+        isSwitchingCamera = true;
+        if (switchCameraBtn) {
+            switchCameraBtn.disabled = true;
+            switchCameraBtn.textContent = "⏳ Wechsle...";
+        }
+
+        const prevDeviceId = currentVideoDeviceId;
+        const targetFacing = (currentFacingMode === "environment") ? "user" : "environment";
+
+        try {
+            currentFacingMode = targetFacing;
+            const ok = await initCamera(targetFacing, null);
+
+            // Falls der Browser facingMode ignoriert (z. B. Laptop mit 2 Kameras), per deviceId wechseln
+            if (ok && prevDeviceId && currentVideoDeviceId === prevDeviceId && navigator.mediaDevices?.enumerateDevices) {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const cams = devices.filter(d => d.kind === "videoinput" && d.deviceId);
+                if (cams.length > 1) {
+                    const idx = cams.findIndex(d => d.deviceId === prevDeviceId);
+                    const nextCam = cams[(idx + 1) % cams.length];
+                    if (nextCam && nextCam.deviceId) {
+                        await initCamera(targetFacing, nextCam.deviceId);
+                    }
+                }
+            }
+        } finally {
+            isSwitchingCamera = false;
+            if (switchCameraBtn) {
+                switchCameraBtn.disabled = isRecording;
+                switchCameraBtn.textContent = "🔄 Kamera wechseln";
             }
         }
     }
@@ -1855,6 +2030,7 @@
         isOrderIdCheckbox.disabled = true;
         if (customerRefInput) customerRefInput.disabled = true;
         if (faceBlurToggle) faceBlurToggle.disabled = true;
+        if (switchCameraBtn) switchCameraBtn.disabled = true;
         modeSelect.disabled = true;
         certificateSection.style.display = "none";
         localSealCard.style.display = "none";
@@ -1918,6 +2094,7 @@
                 if (customerRefInput) customerRefInput.disabled = false;
             }
             if (faceBlurToggle) faceBlurToggle.disabled = false;
+            if (switchCameraBtn) switchCameraBtn.disabled = false;
             modeSelect.disabled = false;
             recordBtn.disabled = false;
             recordBtn.className = "btn-start";
@@ -2038,6 +2215,12 @@
             const quotaPillEl = document.getElementById('quotaPill');
             if (quotaPillEl && data.quota && data.quota.badge_text) {
                 quotaPillEl.textContent = data.quota.badge_text;
+            }
+            const mobQuotaPillEl = document.getElementById('mobileQuotaPill');
+            if (mobQuotaPillEl && data.quota && data.quota.mobile_badge) {
+                mobQuotaPillEl.textContent = data.quota.mobile_badge;
+                mobQuotaPillEl.title = data.quota.badge_text || '';
+                mobQuotaPillEl.classList.toggle('exhausted', !data.quota.can_record);
             }
             showSealedCertificate(
                 data.tracking_id,
@@ -2188,6 +2371,9 @@
         }
         if (faceBlurToggle) {
             faceBlurToggle.disabled = false;
+        }
+        if (switchCameraBtn) {
+            switchCameraBtn.disabled = false;
         }
         modeSelect.disabled = false;
 

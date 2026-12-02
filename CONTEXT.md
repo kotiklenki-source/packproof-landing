@@ -31,6 +31,7 @@
   - `admin.html` — панель администратора.
   - `admin_promos.html` — закрытая админ-панель генерации промокодов и 1-клик выдачи VIP-безлимита (`/admin/promos`).
   - `impressum.html` и `datenschutz.html` — актуальные юридические страницы (DSGVO / Stand: November 2026, оператор: Yevhenii Banko, Bayreuth).
+  - `_mobile_base_styles.html` и `_mobile_drawer.html` — общие Jinja2-партиалы для Mobile-First CSS (защита от горизонтального скролла и авто-зума iOS/Android, перенос длинных SHA-256/URL) и выезжающего левого бургер-меню на экранах `< 768px`.
 
 ## 4. Переменные окружения (настроены на Render -> Environment)
 `DATABASE_URL`, `SECRET_KEY`, `ADMIN_EMAIL`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME` (`packproof-videos`), `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_PUBLIC_URL`, `RESEND_API_KEY`, `MAIL_FROM`.
@@ -43,6 +44,7 @@
 - Автоудаление видео в Cloudflare R2 через 180 дней (максимальный срок PayPal Käuferschutz) с проверкой срока и корректной DSGVO-плашкой в `/report/...`.
 - Приватность DSGVO в браузере: запись строго без звука (`audio: false`), автоматическое локальное мозаикирование головы на `<canvas>` через `@mediapipe/tasks-vision` (`PoseLandmarker Lite` + `FaceDetector`, 10×10 px) до кодирования `MediaRecorder` (`videoBitsPerSecond: 750000`), принудительные немецкие подсказки HTML5-валидации во всех формах и актуальные `datenschutz.html` / `impressum.html` (Stand: November 2026).
 - Система квот (`video_credits`, стартовые 25 проверок, `unlimited_until`, `is_unlimited`), промокоды (`PromoCode`, `PromoRedemption`, `POST /api/promo/redeem`, закрытая панель `/admin/promos`), антифрод-реферальная программа (`PP-XXXXXX`, +15/+15 проверок после 3-й загрузки приглашённого), превью будущей сетки тарифов в кабинете и приветственное HTML-письмо через Resend.
+- Полная мобильная адаптация (Mobile-First UX) и PWA-поддержка: `/manifest.json` (`standalone`, `#0b1120`) + `/ppi-icon.svg`, мета-теги `viewport`/`theme-color`/`apple-mobile-web-app-capable` во всех шаблонах, выезжающее левое бургер-меню (`< 768px`) с защитой `{% if user and user.is_admin %}` и закрытием по `✕`/backdrop/`Escape`, `font-size: 16px` на полях ввода против авто-зума, карточный мобильный вид таблиц в `/admin/promos`, а также складской режим камеры в `/inspection` (задняя камера по умолчанию `facingMode: { ideal: "environment" }`, кнопка «Kamera wechseln» и `max-height: 42vh` превью).
 - Сброс пароля через Resend, блокировка одноразовых email-доменов, rate limiting и защита форм от повторной отправки.
 
 ## 6. План дальнейшей разработки (выполнять строго по порядку)

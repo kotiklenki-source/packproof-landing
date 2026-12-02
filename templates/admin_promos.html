@@ -4,12 +4,21 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/ppi-icon.svg">
     <title>PackProof — Promo-Codes &amp; VIP-Verwaltung</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include "_mobile_base_styles.html" %}
 </head>
 <body class="bg-slate-900 text-white min-h-screen antialiased">
 
-    <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex flex-wrap justify-between items-center gap-3" translate="no">
+    {% set drawer_page = 'admin_promos' %}
+    {% set drawer_show_quota = false %}
+    {% include "_mobile_drawer.html" %}
+
+    <header class="hidden md:flex bg-slate-800 border-b border-slate-700 px-6 py-4 flex-wrap justify-between items-center gap-3" translate="no">
         <div class="flex items-center gap-3">
             <span class="bg-emerald-500/15 border border-emerald-500 text-emerald-400 text-xs font-black px-2 py-0.5 rounded">PPI</span>
             <span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold px-2.5 py-0.5 rounded">ADMIN</span>
@@ -124,7 +133,7 @@
                 </div>
 
                 <div>
-                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition shadow-md cursor-pointer">
+                    <button type="submit" class="w-full min-h-[48px] bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition shadow-md cursor-pointer">
                         + Code erstellen
                     </button>
                 </div>
@@ -148,7 +157,8 @@
                 <h2 class="text-lg font-bold text-white">Erstellte Promo-Codes ({{ promos|length }})</h2>
                 <span class="text-xs text-slate-400">Mehrfach-Einlösung pro Nutzer automatisch gesperrt</span>
             </div>
-            <div class="overflow-x-auto">
+            <!-- Desktop-Tabelle (>= 768px) -->
+            <div class="hidden md:block overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="bg-slate-900/70 text-slate-400 text-xs uppercase">
                         <tr>
@@ -162,7 +172,7 @@
                     <tbody class="divide-y divide-slate-700">
                         {% for p in promos %}
                         <tr class="hover:bg-slate-700/25">
-                            <td class="px-5 py-3.5 font-mono font-bold text-sky-300">{{ p.code }}</td>
+                            <td class="px-5 py-3.5 font-mono font-bold text-sky-300 ppi-wrap-anywhere">{{ p.code }}</td>
                             <td class="px-5 py-3.5">
                                 {% if p.bonus_type == 'credits' %}
                                     <span class="text-xs bg-sky-500/15 border border-sky-500/35 text-sky-300 px-2.5 py-1 rounded-full font-semibold">+{{ p.bonus_value }} Prüfungen</span>
@@ -201,6 +211,38 @@
                     </tbody>
                 </table>
             </div>
+
+            <!-- Mobile Kartenansicht (< 768px) -->
+            <div class="md:hidden divide-y divide-slate-700">
+                {% for p in promos %}
+                <div class="p-4 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="font-mono font-bold text-base text-sky-300 ppi-wrap-anywhere select-all">{{ p.code }}</span>
+                        {% if p.bonus_type == 'credits' %}
+                            <span class="shrink-0 text-xs bg-sky-500/15 border border-sky-500/35 text-sky-300 px-2.5 py-1 rounded-full font-semibold">+{{ p.bonus_value }} Prüf.</span>
+                        {% else %}
+                            <span class="shrink-0 text-xs bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 px-2.5 py-1 rounded-full font-semibold">{{ p.bonus_value }} Tage</span>
+                        {% endif %}
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                        <span>Nutzung: <strong class="font-mono {% if p.used_count >= p.max_uses %}text-rose-300{% else %}text-slate-200{% endif %}">{{ p.used_count }} / {{ p.max_uses }}</strong></span>
+                        <span class="font-mono">{{ p.created_at.strftime('%d.%m.%Y %H:%M') if p.created_at else '-' }}</span>
+                    </div>
+                    <button
+                        type="button"
+                        data-copy-value="{{ p.code }}"
+                        onclick="copyAdminCode(this)"
+                        class="w-full min-h-[48px] text-sm font-semibold bg-slate-900 active:bg-slate-700 border border-slate-600 text-slate-100 px-4 py-2 rounded-xl transition cursor-pointer"
+                    >
+                        📋 Code kopieren
+                    </button>
+                </div>
+                {% else %}
+                <div class="p-6 text-center text-slate-400 text-sm">
+                    Noch keine Promo-Codes erstellt.
+                </div>
+                {% endfor %}
+            </div>
         </section>
 
         <!-- 3. Registrierte Händler & 1-Klick VIP-Partner-Schalter -->
@@ -209,7 +251,8 @@
                 <h2 class="text-lg font-bold text-white">Registrierte Händler &amp; VIP-Partner-Zugang ({{ user_rows|length }})</h2>
                 <span class="text-xs text-slate-400">1-Klick-Schalter für dauerhaften VIP-Unbegrenzt-Status</span>
             </div>
-            <div class="overflow-x-auto">
+            <!-- Desktop-Tabelle (>= 768px) -->
+            <div class="hidden md:block overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="bg-slate-900/70 text-slate-400 text-xs uppercase">
                         <tr>
@@ -224,7 +267,7 @@
                         {% for row in user_rows %}
                         <tr class="hover:bg-slate-700/25">
                             <td class="px-5 py-3.5">
-                                <div class="font-medium text-white">{{ row.user.email }}</div>
+                                <div class="font-medium text-white ppi-wrap-anywhere">{{ row.user.email }}</div>
                                 <div class="flex items-center gap-1.5 mt-1">
                                     {% if row.user.is_admin %}
                                         <span class="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded font-bold">ADMIN</span>
@@ -257,6 +300,44 @@
                         {% endfor %}
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Mobile Kartenansicht (< 768px) -->
+            <div class="md:hidden divide-y divide-slate-700">
+                {% for row in user_rows %}
+                <div class="p-4 space-y-3">
+                    <div class="space-y-1">
+                        <div class="font-semibold text-sm text-white ppi-wrap-anywhere">{{ row.user.email }}</div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            {% if row.user.is_admin %}
+                                <span class="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded font-bold">ADMIN</span>
+                            {% endif %}
+                            {% if row.user.is_unlimited %}
+                                <span class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded font-bold">VIP-PARTNER</span>
+                            {% endif %}
+                            <span class="text-[11px] text-slate-500">#{{ row.user.id }}</span>
+                            <span class="text-[11px] font-mono text-sky-300">· {{ row.user.referral_code or '-' }}</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold {% if row.quota.has_unlimited %}text-emerald-400{% elif row.quota.credits == 0 %}text-rose-400{% else %}text-slate-200{% endif %}">
+                            {{ row.quota.badge_text }}
+                        </span>
+                        <span class="text-slate-400">Sendungen: <strong class="font-mono text-slate-200">{{ row.inspections_count }}</strong></span>
+                    </div>
+                    <form action="/admin/users/{{ row.user.id }}/toggle-unlimited" method="POST">
+                        {% if row.user.is_unlimited %}
+                            <button type="submit" class="w-full min-h-[48px] text-sm bg-rose-600/20 active:bg-rose-600 text-rose-300 border border-rose-500/40 px-4 py-2 rounded-xl font-semibold transition cursor-pointer">
+                                🔒 VIP entziehen
+                            </button>
+                        {% else %}
+                            <button type="submit" class="w-full min-h-[48px] text-sm bg-emerald-600/20 active:bg-emerald-600 text-emerald-300 border border-emerald-500/40 px-4 py-2 rounded-xl font-semibold transition cursor-pointer">
+                                ⭐ VIP unbegrenzt erteilen
+                            </button>
+                        {% endif %}
+                    </form>
+                </div>
+                {% endfor %}
             </div>
         </section>
 

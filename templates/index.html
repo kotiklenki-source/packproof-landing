@@ -4,7 +4,12 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/ppi-icon.svg">
     <title>PackProof Inspection — Digitaler Verpackungs- &amp; Retourennachweis für Online-Händler</title>
+    {% include "_mobile_base_styles.html" %}
     <style>
         :root {
             --bg-color: #0f172a;
@@ -292,6 +297,65 @@
         }
 
         footer a { color: var(--accent); text-decoration: none; margin: 0 10px; }
+
+        @media (max-width: 767.98px) {
+            .navbar {
+                padding: 12px 14px;
+            }
+            .logo-text {
+                font-size: 1.08rem;
+            }
+            .nav-right {
+                width: 100%;
+                justify-content: stretch;
+            }
+            .btn-nav-secondary,
+            .btn-app {
+                flex: 1;
+                min-height: 44px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                font-size: 0.86rem;
+                padding: 10px 12px;
+            }
+            .hero {
+                padding: 32px 16px 20px;
+            }
+            .hero p {
+                font-size: 0.96rem;
+            }
+            .features-grid {
+                grid-template-columns: 1fr;
+                padding: 0 14px;
+                gap: 14px;
+            }
+            .feature-card {
+                padding: 20px 16px;
+            }
+            .cta-band {
+                padding: 0 14px;
+                margin: 26px auto 32px auto;
+                width: 100%;
+            }
+            .btn-cta-primary {
+                width: 100%;
+                min-height: 52px;
+                padding: 14px 20px;
+                font-size: 1rem;
+            }
+            .trust-section {
+                padding: 0 14px;
+                margin-bottom: 36px;
+            }
+            .trust-wrapper {
+                padding: 18px 14px;
+            }
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 <body>

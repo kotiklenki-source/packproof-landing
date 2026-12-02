@@ -4,12 +4,17 @@
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/ppi-icon.svg">
     <title>PackProof - Anmelden & Registrieren</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include "_mobile_base_styles.html" %}
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex items-center justify-center px-4">
+<body class="bg-slate-900 text-white min-h-screen flex items-center justify-center px-3.5 py-6">
 
-    <div class="bg-slate-800 p-8 rounded-xl shadow-2xl w-full max-w-md border border-slate-700">
+    <div class="bg-slate-800 p-6 sm:p-8 rounded-xl shadow-2xl w-full max-w-md border border-slate-700">
         <!-- Логотип и заголовок по центру -->
         <div class="text-center mb-6">
             <h1 class="text-3xl font-extrabold tracking-wider text-indigo-400">PackProof</h1>
@@ -61,7 +66,7 @@
                     </button>
                 </div>
             </div>
-            <button type="submit" data-original-text="Anmelden" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 rounded-lg transition duration-200 shadow-md flex items-center justify-center gap-2">
+            <button type="submit" data-original-text="Anmelden" class="w-full min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition duration-200 shadow-md flex items-center justify-center gap-2">
                 Anmelden
             </button>
         </form>
@@ -85,7 +90,7 @@
                     </button>
                 </div>
             </div>
-            <button type="submit" data-original-text="Kostenlos registrieren" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-lg transition duration-200 shadow-md flex items-center justify-center gap-2">
+            <button type="submit" data-original-text="Kostenlos registrieren" class="w-full min-h-[48px] bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-lg transition duration-200 shadow-md flex items-center justify-center gap-2">
                 Kostenlos registrieren
             </button>
         </form>

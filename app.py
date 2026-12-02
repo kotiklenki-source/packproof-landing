@@ -204,6 +204,7 @@ def get_user_quota_summary(user: Optional[User], now_utc: Optional[datetime] = N
             "credits": 0,
             "unlimited_until_str": None,
             "badge_text": "Verfügbare Prüfungen: 0",
+            "mobile_badge": "0 Prüf.",
             "plan_display": "Starter / Beta-Zugang",
         }
 
@@ -218,12 +219,15 @@ def get_user_quota_summary(user: Optional[User], now_utc: Optional[datetime] = N
 
     if is_partner:
         badge_text = "Partner-Zugang unbegrenzt"
+        mobile_badge = "VIP ∞"
         plan_display = "Administrator" if user.is_admin else "VIP-Partner (Unbegrenzt)"
     elif has_timed_unlimited:
         badge_text = f"Unbegrenzt aktiv bis {until_str}"
+        mobile_badge = "Pro ∞"
         plan_display = f"Pro unbegrenzt (bis {until_str})"
     else:
         badge_text = f"Verfügbare Prüfungen: {credits}"
+        mobile_badge = f"{credits} Prüf."
         plan_key = (user.plan or "Free").strip().lower()
         plan_display = "Starter / Beta-Zugang" if plan_key == "free" else user.plan
 
@@ -234,6 +238,7 @@ def get_user_quota_summary(user: Optional[User], now_utc: Optional[datetime] = N
         "credits": credits,
         "unlimited_until_str": until_str,
         "badge_text": badge_text,
+        "mobile_badge": mobile_badge,
         "plan_display": plan_display,
     }
 
@@ -820,6 +825,54 @@ def request_rfc3161_timestamp(sha256_hex: str) -> tuple[Optional[str], Optional[
 # 5. МАРШРУТЫ СТРАНИЦ И API
 # ==========================================
 
+@app.get("/manifest.json")
+async def pwa_manifest():
+    manifest_data = {
+        "name": "PackProof Inspection",
+        "short_name": "PackProof",
+        "description": "Revisionssicherer Verpackungs- und Retourennachweis für Online-Händler",
+        "start_url": "/app",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait-primary",
+        "background_color": "#0b1120",
+        "theme_color": "#0b1120",
+        "lang": "de",
+        "icons": [
+            {
+                "src": "/ppi-icon.svg",
+                "sizes": "192x192 512x512",
+                "type": "image/svg+xml",
+                "purpose": "any maskable",
+            }
+        ],
+    }
+    return JSONResponse(
+        content=manifest_data,
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.get("/ppi-icon.svg")
+async def pwa_icon_svg():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+        '<rect width="512" height="512" rx="112" fill="#0b1120"/>'
+        '<rect x="28" y="28" width="456" height="456" rx="92" fill="#0f172a" stroke="#22c55e" stroke-width="14"/>'
+        '<path d="M256 96L388 152V252C388 338 331 402 256 428C181 402 124 338 124 252V152L256 96Z" '
+        'fill="#052e16" stroke="#22c55e" stroke-width="14" stroke-linejoin="round"/>'
+        '<text x="256" y="284" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" '
+        'font-weight="900" font-size="96" fill="#4ade80" letter-spacing="4">PPI</text>'
+        '</svg>'
+    )
+    return Response(
+        content=svg,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request, ref: Optional[str] = None, db: Session = Depends(get_db)):
     if ref and ref.strip():
@@ -908,6 +961,7 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
         request=request,
         name="dashboard.html",
         context={
+            "user": user,
             "email": user.email,
             "role": role_label,
             "plan_display": quota["plan_display"],
@@ -1007,6 +1061,9 @@ async def inspection_page(
 
     user_id = request.session.get("user_id")
     user = db.query(User).filter(User.id == user_id).first() if user_id else None
+    if user and ensure_user_admin_privileges(db, user):
+        db.commit()
+        request.session["is_admin"] = bool(user.is_admin)
 
     if active_mode == "retoure":
         if not user:
@@ -1035,6 +1092,7 @@ async def inspection_page(
         request=request,
         name="inspection.html",
         context={
+            "user": user,
             "mode": active_mode,
             "prefill_tracking_id": prefill_tracking,
             "existing_inspection": existing_inspection,
@@ -1568,10 +1626,17 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
             retoure_video_expired = not retoure_exists
             retoure_video_available = retoure_exists
 
+    session_user_id = request.session.get("user_id")
+    current_user = db.query(User).filter(User.id == session_user_id).first() if session_user_id else None
+    if current_user and ensure_user_admin_privileges(db, current_user):
+        db.commit()
+        request.session["is_admin"] = bool(current_user.is_admin)
+
     return templates.TemplateResponse(
         request=request,
         name="report.html",
         context={
+            "user": current_user,
             "inspection": inspection,
             "certificate_id": certificate_id,
             "certificate_url": certificate_url,
@@ -1589,7 +1654,7 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
             "retoure_video_expired": retoure_video_expired,
             "retoure_video_available": retoure_video_available,
             "retention_days": VIDEO_RETENTION_DAYS,
-            "is_logged_in": bool(request.session.get("user_id")),
+            "is_logged_in": bool(current_user),
         },
     )
 
@@ -1621,7 +1686,7 @@ async def admin_panel(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(
         request=request,
         name="admin.html",
-        context={"inspections": all_inspections, "users": all_users},
+        context={"user": admin_user, "inspections": all_inspections, "users": all_users},
     )
 
 
@@ -1671,6 +1736,7 @@ async def admin_promos_page(
         request=request,
         name="admin_promos.html",
         context={
+            "user": admin_user,
             "admin_email": admin_user.email,
             "promos": promos,
             "user_rows": user_rows,
