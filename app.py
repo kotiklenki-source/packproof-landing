@@ -1,10 +1,13 @@
 import os
 import re
 import io
+import time
 import uuid
 import base64
 import secrets
 import hashlib
+import threading
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import quote
@@ -28,8 +31,13 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session
 # ==========================================
 # 1. НАСТРОЙКИ И ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ (.env)
 # ==========================================
-SECRET_KEY = os.getenv("SECRET_KEY", "super-secret-packproof-key-change-in-prod")
+SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./temp_local.db")
+
+PERMANENT_SESSION_LIFETIME = timedelta(hours=12)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "lax"
+SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").strip().lower() not in ("0", "false", "no")
 
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
@@ -413,10 +421,9 @@ def get_db():
 
 
 # ==========================================
-# 3. ИНИЦИАЛИЗАЦИЯ FASTAPI
+# 3. ИНИЦИАЛИЗАЦИЯ FASTAPI, ЗАЩИТА СЕССИЙ И RATE LIMITING
 # ==========================================
 app = FastAPI(title="PackProof Inspection", version="2.2.0")
-app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
 
 CANONICAL_ORIGIN = "https://packproofinspection.com"
 LEGACY_HTML_REDIRECTS = {
@@ -426,17 +433,95 @@ LEGACY_HTML_REDIRECTS = {
     "/datenschutz.html": "/datenschutz",
 }
 
+SECURITY_RESPONSE_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+}
 
-@app.middleware("http")
-async def seo_canonical_redirect_middleware(request: Request, call_next):
-    raw_host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
-    clean_host = raw_host.split(",")[0].strip().split(":")[0].lower()
-    if clean_host.startswith("www."):
-        target_origin = CANONICAL_ORIGIN if clean_host == "www.packproofinspection.com" else f"https://{clean_host[4:]}"
-        target_path = LEGACY_HTML_REDIRECTS.get(request.url.path, request.url.path)
-        query_part = f"?{request.url.query}" if request.url.query else ""
-        return RedirectResponse(url=f"{target_origin}{target_path}{query_part}", status_code=301)
-    return await call_next(request)
+
+def get_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip() or "unknown"
+    return request.client.host if request.client else "unknown"
+
+
+class SlidingWindowRateLimiter:
+    """Speicherschonender In-Memory-Rate-Limiter (Thread-safe, automatische Bereinigung alter Einträge)."""
+
+    def __init__(self, max_attempts: int, window_seconds: int, max_keys: int = 10000):
+        self.max_attempts = max_attempts
+        self.window_seconds = window_seconds
+        self.max_keys = max_keys
+        self._buckets: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+        self._ops = 0
+
+    def _prune_key_unlocked(self, key: str, now: float) -> deque[float]:
+        dq = self._buckets.get(key)
+        if dq is None:
+            return deque()
+        cutoff = now - self.window_seconds
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+        if not dq:
+            self._buckets.pop(key, None)
+        return dq
+
+    def _periodic_gc_unlocked(self, now: float) -> None:
+        self._ops += 1
+        if self._ops % 256 != 0 and len(self._buckets) <= self.max_keys:
+            return
+        cutoff = now - self.window_seconds
+        stale_keys = [k for k, dq in self._buckets.items() if not dq or dq[-1] <= cutoff]
+        for k in stale_keys:
+            self._buckets.pop(k, None)
+
+    def is_blocked(self, key: str) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            self._periodic_gc_unlocked(now)
+            dq = self._prune_key_unlocked(key, now)
+            return len(dq) >= self.max_attempts
+
+    def record(self, key: str) -> None:
+        now = time.monotonic()
+        with self._lock:
+            self._periodic_gc_unlocked(now)
+            dq = self._prune_key_unlocked(key, now)
+            if key not in self._buckets:
+                self._buckets[key] = dq
+            dq.append(now)
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            self._periodic_gc_unlocked(now)
+            dq = self._prune_key_unlocked(key, now)
+            if len(dq) >= self.max_attempts:
+                return False
+            if key not in self._buckets:
+                self._buckets[key] = dq
+            dq.append(now)
+            return True
+
+    def clear(self) -> None:
+        with self._lock:
+            self._buckets.clear()
+
+
+# Rate-Limiter-Instanzen:
+# - POST /login: max. 5 fehlgeschlagene Anmeldeversuche pro IP in 15 Minuten (900 s)
+# - POST /register: max. 5 Versuche pro IP in 15 Minuten (900 s)
+# - POST /api/promo/redeem: max. 5 Versuche pro IP in 15 Minuten (900 s)
+# - Video-Uploads / R2-Endpunkte: max. 10 Uploads pro Minute pro Nutzer/IP
+login_failed_ip_limiter = SlidingWindowRateLimiter(max_attempts=5, window_seconds=900)
+register_ip_limiter = SlidingWindowRateLimiter(max_attempts=5, window_seconds=900)
+promo_ip_limiter = SlidingWindowRateLimiter(max_attempts=5, window_seconds=900)
+upload_rate_limiter = SlidingWindowRateLimiter(max_attempts=10, window_seconds=60)
+tracking_check_limiter = SlidingWindowRateLimiter(max_attempts=30, window_seconds=60)
 
 os.makedirs("videos", exist_ok=True)
 os.makedirs("videos/tmp", exist_ok=True)
@@ -445,8 +530,101 @@ os.makedirs("templates", exist_ok=True)
 app.mount("/videos", StaticFiles(directory="videos"), name="videos")
 templates = Jinja2Templates(directory="templates")
 
+
+def _build_rate_limit_response(
+    request: Request,
+    message: str,
+    retry_after: int = 900,
+    login_tab: Optional[str] = None,
+) -> Response:
+    accept = (request.headers.get("accept") or "").lower()
+    hdrs = {"Retry-After": str(retry_after)}
+    if login_tab and "application/json" not in accept:
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"error": message, "active_tab": login_tab},
+            status_code=429,
+            headers=hdrs,
+        )
+    return JSONResponse({"detail": message}, status_code=429, headers=hdrs)
+
+
+@app.middleware("http")
+async def security_headers_seo_and_ratelimit_middleware(request: Request, call_next):
+    # 1) 301-Weiterleitung von www. auf kanonische Hauptdomain
+    raw_host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    clean_host = raw_host.split(",")[0].strip().split(":")[0].lower()
+    if clean_host.startswith("www."):
+        target_origin = CANONICAL_ORIGIN if clean_host == "www.packproofinspection.com" else f"https://{clean_host[4:]}"
+        target_path = LEGACY_HTML_REDIRECTS.get(request.url.path, request.url.path)
+        query_part = f"?{request.url.query}" if request.url.query else ""
+        resp = RedirectResponse(url=f"{target_origin}{target_path}{query_part}", status_code=301)
+        for h_key, h_val in SECURITY_RESPONSE_HEADERS.items():
+            resp.headers[h_key] = h_val
+        return resp
+
+    path = request.url.path
+    method = request.method.upper()
+    client_ip = get_client_ip(request)
+
+    # 2) Brute-Force-Schutz für POST /login (max. 5 Fehlversuche pro IP in 15 Min.)
+    if method == "POST" and path == "/login":
+        if login_failed_ip_limiter.is_blocked(client_ip):
+            resp = _build_rate_limit_response(
+                request,
+                "Zu viele Anmeldeversuche. Bitte warten Sie 15 Minuten.",
+                retry_after=900,
+                login_tab="login",
+            )
+            for h_key, h_val in SECURITY_RESPONSE_HEADERS.items():
+                resp.headers[h_key] = h_val
+            return resp
+
+        response = await call_next(request)
+        if response.status_code >= 400 and response.status_code != 429:
+            login_failed_ip_limiter.record(client_ip)
+        for h_key, h_val in SECURITY_RESPONSE_HEADERS.items():
+            response.headers[h_key] = h_val
+        return response
+
+    # 3) Spam-Schutz für POST /register (max. 5 Versuche pro IP in 15 Min.)
+    if method == "POST" and path == "/register":
+        if not register_ip_limiter.allow(client_ip):
+            resp = _build_rate_limit_response(
+                request,
+                "Zu viele Registrierungsversuche. Bitte warten Sie 15 Minuten.",
+                retry_after=900,
+                login_tab="register",
+            )
+            for h_key, h_val in SECURITY_RESPONSE_HEADERS.items():
+                resp.headers[h_key] = h_val
+            return resp
+
+    response = await call_next(request)
+    for h_key, h_val in SECURITY_RESPONSE_HEADERS.items():
+        response.headers[h_key] = h_val
+    return response
+
+
+# SessionMiddleware nach @app.middleware registrieren, damit Cookies sicher signiert werden (HttpOnly, SameSite=Lax, Secure, 12h Lifetime)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SECRET_KEY,
+    max_age=int(PERMANENT_SESSION_LIFETIME.total_seconds()),
+    same_site=SESSION_COOKIE_SAMESITE,
+    https_only=SESSION_COOKIE_SECURE,
+)
+
 try:
     import auth
+    # Synchronisiere interne Limiter in auth.py mit den zentralen 15-Minuten-Regeln in app.py
+    if hasattr(auth, "login_limiter"):
+        auth.login_limiter.max_requests = 1000
+        auth.login_limiter.window_seconds = 900
+    if hasattr(auth, "register_limiter"):
+        auth.register_limiter.max_requests = 5
+        auth.register_limiter.window_seconds = 900
     if hasattr(auth, "router"):
         app.include_router(auth.router)
 except ImportError:
@@ -1060,6 +1238,14 @@ async def redeem_promo_code(
     code: str = Form(...),
     db: Session = Depends(get_db),
 ):
+    client_ip = get_client_ip(request)
+    if not promo_ip_limiter.allow(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Zu viele Einlöseversuche. Bitte warten Sie 15 Minuten.",
+            headers={"Retry-After": "900"},
+        )
+
     user_id = request.session.get("user_id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Bitte melden Sie sich an, um einen Promo-Code einzulösen.")
@@ -1196,6 +1382,13 @@ async def check_tracking_availability(
     if not user:
         raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
 
+    if not tracking_check_limiter.allow(f"user:{user.id}"):
+        raise HTTPException(
+            status_code=429,
+            detail="Zu viele Prüfungsanfragen pro Minute. Bitte warten Sie einen Moment.",
+            headers={"Retry-After": "60"},
+        )
+
     if not user_can_record(user):
         raise HTTPException(
             status_code=403,
@@ -1247,6 +1440,13 @@ async def upload_packing_video(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
+
+    if not upload_rate_limiter.allow(f"user:{user.id}"):
+        raise HTTPException(
+            status_code=429,
+            detail="Zu viele Video-Uploads pro Minute. Bitte warten Sie einen Moment.",
+            headers={"Retry-After": "60"},
+        )
 
     clean_id = validate_tracking_id(tracking_id, is_order_id=is_order_id)
     clean_customer_ref = customer_ref.strip()[:255] if customer_ref and customer_ref.strip() else None
@@ -1349,6 +1549,13 @@ async def upload_retoure_video(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=401, detail="Benutzer nicht gefunden.")
+
+    if not upload_rate_limiter.allow(f"user:{user.id}"):
+        raise HTTPException(
+            status_code=429,
+            detail="Zu viele Video-Uploads pro Minute. Bitte warten Sie einen Moment.",
+            headers={"Retry-After": "60"},
+        )
 
     clean_id = tracking_id.strip()
     inspection = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
@@ -1753,11 +1960,16 @@ def _get_verified_admin(request: Request, db: Session) -> Optional[User]:
 
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_panel(request: Request, db: Session = Depends(get_db)):
-    if not request.session.get("user_id"):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return RedirectResponse(url="/login", status_code=303)
+    current_user = db.query(User).filter(User.id == user_id).first()
+    if not current_user:
+        request.session.clear()
         return RedirectResponse(url="/login", status_code=303)
     admin_user = _get_verified_admin(request, db)
     if not admin_user:
-        return RedirectResponse(url="/app", status_code=303)
+        raise HTTPException(status_code=403, detail="Zugriff verweigert: Administratorrechte erforderlich.")
     all_inspections = db.query(Inspection).order_by(Inspection.created_at.desc()).all()
     all_users = db.query(User).order_by(User.created_at.desc()).all()
     return templates.TemplateResponse(
@@ -1791,11 +2003,16 @@ async def admin_promos_page(
     error: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
-    if not request.session.get("user_id"):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return RedirectResponse(url="/login", status_code=303)
+    current_user = db.query(User).filter(User.id == user_id).first()
+    if not current_user:
+        request.session.clear()
         return RedirectResponse(url="/login", status_code=303)
     admin_user = _get_verified_admin(request, db)
     if not admin_user:
-        return RedirectResponse(url="/app", status_code=303)
+        raise HTTPException(status_code=403, detail="Zugriff verweigert: Administratorrechte erforderlich.")
 
     promos = db.query(PromoCode).order_by(PromoCode.created_at.desc()).all()
     users = db.query(User).order_by(User.created_at.desc()).all()
