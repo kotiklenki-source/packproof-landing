@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, ForeignKey, Text, UniqueConstraint, text
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, ForeignKey, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 # ==========================================
@@ -111,6 +111,7 @@ class Inspection(Base):
     tracking_id = Column(String(100), unique=True, index=True, nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     secret_pin = Column(String(20), nullable=True, default="")
+    verify_pin = Column(String(10), nullable=True)
     customer_ref = Column(String(255), nullable=True)
     packing_video_url = Column(Text, nullable=True)
     packing_sha256 = Column(String(64), nullable=True)
@@ -157,6 +158,33 @@ def ensure_user_admin_privileges(db: Session, user: Optional[User]) -> bool:
         user.is_unlimited = True
         changed = True
     return changed
+
+
+def generate_verify_pin() -> str:
+    """Erzeugt einen zufälligen 6-stelligen numerischen Prüfcode (z. B. '482915')."""
+    first_digit = secrets.choice("123456789")
+    rest_digits = "".join(secrets.choice("0123456789") for _ in range(5))
+    return first_digit + rest_digits
+
+
+def ensure_inspection_verify_pin(db: Session, inspection: Optional[Inspection], commit: bool = False) -> str:
+    """Stellt sicher, dass jede Inspektion (auch Bestandsdaten) einen 6-stelligen Prüfcode besitzt."""
+    if not inspection:
+        return ""
+    current = (inspection.verify_pin or "").strip()
+    if re.fullmatch(r"\d{6}", current):
+        return current
+    new_pin = generate_verify_pin()
+    inspection.verify_pin = new_pin
+    if commit:
+        db.commit()
+    return new_pin
+
+
+def normalize_verify_order_key(raw_value: str) -> str:
+    """Normalisiert Bestell- und Sendungsnummern (ignoriert Groß-/Kleinschreibung, Leerzeichen, Bindestriche und führendes #)."""
+    cleaned = re.sub(r"^#+", "", (raw_value or "").strip())
+    return re.sub(r"[\s\-]+", "", cleaned).upper()
 
 
 def generate_referral_code(db: Session) -> str:
@@ -286,6 +314,7 @@ def run_safe_schema_migrations() -> None:
     """Sichere, idempotente Schema-Migrationen für bestehende Neon-PostgreSQL- und SQLite-Tabellen."""
     if DATABASE_URL.startswith("sqlite"):
         sqlite_insp_columns = [
+            ("verify_pin", "ALTER TABLE inspections ADD COLUMN verify_pin VARCHAR(10)"),
             ("customer_ref", "ALTER TABLE inspections ADD COLUMN customer_ref VARCHAR(255)"),
             ("tsa_token_b64", "ALTER TABLE inspections ADD COLUMN tsa_token_b64 TEXT"),
             ("tsa_provider", "ALTER TABLE inspections ADD COLUMN tsa_provider VARCHAR(120)"),
@@ -340,6 +369,7 @@ def run_safe_schema_migrations() -> None:
             )
             """,
             "ALTER TABLE inspections ALTER COLUMN secret_pin DROP NOT NULL",
+            "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS verify_pin VARCHAR(10)",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS customer_ref VARCHAR(255)",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS tsa_token_b64 TEXT",
             "ALTER TABLE inspections ADD COLUMN IF NOT EXISTS tsa_provider VARCHAR(120)",
@@ -401,6 +431,15 @@ def run_safe_schema_migrations() -> None:
             elif u.is_admin and not u.is_unlimited:
                 u.is_unlimited = True
                 changed = True
+
+        # Bestehende Sendungen ohne 6-stelligen Prüfcode (verify_pin) automatisch nachrüsten
+        all_inspections = db.query(Inspection).all()
+        for insp in all_inspections:
+            cur_pin = (insp.verify_pin or "").strip()
+            if not re.fullmatch(r"\d{6}", cur_pin):
+                insp.verify_pin = generate_verify_pin()
+                changed = True
+
         if changed:
             db.commit()
     except Exception:
@@ -520,6 +559,7 @@ class SlidingWindowRateLimiter:
 login_failed_ip_limiter = SlidingWindowRateLimiter(max_attempts=5, window_seconds=900)
 register_ip_limiter = SlidingWindowRateLimiter(max_attempts=5, window_seconds=900)
 promo_ip_limiter = SlidingWindowRateLimiter(max_attempts=5, window_seconds=900)
+verify_pin_ip_limiter = SlidingWindowRateLimiter(max_attempts=15, window_seconds=60)
 upload_rate_limiter = SlidingWindowRateLimiter(max_attempts=10, window_seconds=60)
 tracking_check_limiter = SlidingWindowRateLimiter(max_attempts=30, window_seconds=60)
 
@@ -1029,6 +1069,7 @@ async def robots_txt():
         "User-agent: *\n"
         "Allow: /\n"
         "Allow: /login\n"
+        "Allow: /verify\n"
         "Allow: /datenschutz\n"
         "Allow: /impressum\n"
         "Disallow: /app\n"
@@ -1054,6 +1095,11 @@ async def sitemap_xml():
         '  </url>\n'
         '  <url>\n'
         '    <loc>https://packproofinspection.com/login</loc>\n'
+        '    <changefreq>monthly</changefreq>\n'
+        '    <priority>0.8</priority>\n'
+        '  </url>\n'
+        '  <url>\n'
+        '    <loc>https://packproofinspection.com/verify</loc>\n'
         '    <changefreq>monthly</changefreq>\n'
         '    <priority>0.8</priority>\n'
         '  </url>\n'
@@ -1194,6 +1240,13 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
         .order_by(Inspection.created_at.desc())
         .all()
     )
+    pins_backfilled = False
+    for item in inspections:
+        if not re.fullmatch(r"\d{6}", (item.verify_pin or "").strip()):
+            item.verify_pin = generate_verify_pin()
+            pins_backfilled = True
+    if pins_backfilled:
+        db.commit()
     month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     monthly_used = (
         db.query(Inspection)
@@ -1422,6 +1475,14 @@ async def check_tracking_availability(
     })
 
 
+def resolve_video_extension_and_mime(upload: UploadFile) -> tuple[str, str]:
+    raw_ct = (upload.content_type or "").lower()
+    raw_name = (upload.filename or "").lower()
+    if "mp4" in raw_ct or raw_name.endswith(".mp4") or raw_name.endswith(".m4v"):
+        return "mp4", "video/mp4"
+    return "webm", "video/webm"
+
+
 @app.post("/api/upload")
 async def upload_packing_video(
     request: Request,
@@ -1463,9 +1524,12 @@ async def upload_packing_video(
             and existing.packing_sha256
             and existing.packing_sha256.lower() == client_sha256.strip().lower()
         ):
+            pin_val = ensure_inspection_verify_pin(db, existing, commit=True)
             return JSONResponse({
                 "success": True,
                 "tracking_id": existing.tracking_id,
+                "verify_pin": pin_val,
+                "verify_url": f"{CANONICAL_ORIGIN}/verify?order={encoded_id}",
                 "sha256": existing.packing_sha256,
                 "report_url": report_path,
                 "certificate_url": certificate_url,
@@ -1495,16 +1559,19 @@ async def upload_packing_video(
             detail="Integritätsprüfung fehlgeschlagen: Der übertragene Videostream stimmt nicht mit dem lokalen SHA-256-Prüfwert überein.",
         )
 
-    filename = f"{plan_cfg['r2_prefix']}/pack_{clean_id}_{uuid.uuid4().hex[:6]}.webm"
-    video_url = upload_bytes_to_storage(video_bytes, filename, file.content_type or "video/webm")
+    ext, video_mime = resolve_video_extension_and_mime(file)
+    filename = f"{plan_cfg['r2_prefix']}/pack_{clean_id}_{uuid.uuid4().hex[:6]}.{ext}"
+    video_url = upload_bytes_to_storage(video_bytes, filename, video_mime)
 
     # Unabhängiger RFC-3161-Zeitstempel (nicht-blockierend; bei Ausfall wird Video trotzdem gespeichert)
     tsa_token_b64, tsa_provider, tsa_stamped_at = await run_in_threadpool(request_rfc3161_timestamp, sha256_hash)
 
+    pin_val = generate_verify_pin()
     new_item = Inspection(
         tracking_id=clean_id,
         user_id=user.id,
         secret_pin=(secret_pin.strip() if secret_pin else ""),
+        verify_pin=pin_val,
         customer_ref=clean_customer_ref,
         packing_video_url=video_url,
         packing_sha256=sha256_hash,
@@ -1523,6 +1590,8 @@ async def upload_packing_video(
     return JSONResponse({
         "success": True,
         "tracking_id": clean_id,
+        "verify_pin": pin_val,
+        "verify_url": f"{CANONICAL_ORIGIN}/verify?order={encoded_id}",
         "sha256": sha256_hash,
         "tsa_verified": bool(tsa_token_b64),
         "tsa_provider": tsa_provider,
@@ -1613,9 +1682,11 @@ async def upload_retoure_video(
 
     owner = db.query(User).filter(User.id == inspection.user_id).first() if inspection.user_id else user
     plan_cfg = get_user_plan_config(owner)
-    filename = f"{plan_cfg['r2_prefix']}/retoure_{inspection.tracking_id}_{uuid.uuid4().hex[:6]}.webm"
-    video_url = upload_bytes_to_storage(video_bytes, filename, file.content_type or "video/webm")
+    ext, video_mime = resolve_video_extension_and_mime(file)
+    filename = f"{plan_cfg['r2_prefix']}/retoure_{inspection.tracking_id}_{uuid.uuid4().hex[:6]}.{ext}"
+    video_url = upload_bytes_to_storage(video_bytes, filename, video_mime)
 
+    ensure_inspection_verify_pin(db, inspection, commit=False)
     inspection.retoure_video_url = video_url
     inspection.retoure_sha256 = sha256_hash
     inspection.retoure_created_at = datetime.utcnow()
@@ -1629,6 +1700,8 @@ async def upload_retoure_video(
         "success": True,
         "mode": "retoure",
         "tracking_id": inspection.tracking_id,
+        "verify_pin": inspection.verify_pin,
+        "verify_url": f"{CANONICAL_ORIGIN}/verify?order={encoded_id}",
         "sha256": sha256_hash,
         "report_url": report_path,
         "certificate_url": certificate_url,
@@ -1637,11 +1710,34 @@ async def upload_retoure_video(
         "quota": get_user_quota_summary(user),
     })
 
+@app.get("/api/qr-verify")
+async def get_universal_verify_qr():
+    """Hochkontrast-QR-Code (ErrorCorrectionLevel.H) für universelle A4-Etiketten -> https://packproofinspection.com/verify."""
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        box_size=16,
+        border=2,
+    )
+    qr.add_data(f"{CANONICAL_ORIGIN}/verify")
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @app.get("/api/qr/{tracking_id}")
 async def get_qr_image(tracking_id: str, target: Optional[str] = None):
     encoded_id = quote(tracking_id.strip(), safe="")
-    qr_target_url = f"{APP_BASE_URL.rstrip('/')}/report/{encoded_id}"
-    qr = qrcode.QRCode(version=1, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=2)
+    qr_target_url = f"{CANONICAL_ORIGIN}/verify?order={encoded_id}"
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=12, border=2)
     qr.add_data(qr_target_url)
     qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
@@ -1677,15 +1773,90 @@ async def get_verify_data(tracking_id: str, db: Session = Depends(get_db)):
 
 
 @app.get("/verify", response_class=HTMLResponse)
-async def verify_page(request: Request, id: Optional[str] = None, db: Session = Depends(get_db)):
-    inspection = None
-    if id:
-        inspection = db.query(Inspection).filter(Inspection.tracking_id == id.strip()).first()
+async def verify_page(
+    request: Request,
+    order: Optional[str] = None,
+    id: Optional[str] = None,
+):
+    prefill_order = (order or id or "").strip()[:120]
     return templates.TemplateResponse(
         request=request,
         name="verify.html",
-        context={"tracking_id": id or "", "inspection": inspection},
+        context={
+            "prefill_order": prefill_order,
+            "error": None,
+        },
     )
+
+
+@app.post("/verify", response_class=HTMLResponse)
+async def verify_submit(
+    request: Request,
+    order_number: str = Form(""),
+    verify_pin: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    client_ip = get_client_ip(request)
+    raw_order = (order_number or "").strip()[:120]
+
+    if not verify_pin_ip_limiter.allow(client_ip):
+        accept = (request.headers.get("accept") or "").lower()
+        msg_429 = "Zu viele Prüfversuche. Bitte warten Sie eine Minute."
+        if "application/json" in accept:
+            return JSONResponse({"detail": msg_429}, status_code=429, headers={"Retry-After": "60"})
+        return templates.TemplateResponse(
+            request=request,
+            name="verify.html",
+            context={"prefill_order": raw_order, "error": msg_429},
+            status_code=429,
+            headers={"Retry-After": "60"},
+        )
+
+    norm_key = normalize_verify_order_key(raw_order)
+    clean_pin = re.sub(r"\s+", "", (verify_pin or "").strip())
+
+    error_not_found = "Kein Nachweis gefunden. Bitte prüfen Sie Nummer und 6-stelligen Prüfcode."
+    if not norm_key or not re.fullmatch(r"\d{6}", clean_pin):
+        return templates.TemplateResponse(
+            request=request,
+            name="verify.html",
+            context={"prefill_order": raw_order, "error": error_not_found},
+            status_code=400,
+        )
+
+    db_norm_expr = func.upper(
+        func.replace(
+            func.replace(Inspection.tracking_id, " ", ""),
+            "-",
+            "",
+        )
+    )
+    candidates = db.query(Inspection).filter(
+        (db_norm_expr == norm_key) | (db_norm_expr == f"#{norm_key}")
+    ).all()
+
+    matched_inspection = None
+    for cand in candidates:
+        stored_pin = ensure_inspection_verify_pin(db, cand, commit=True)
+        if stored_pin and secrets.compare_digest(stored_pin, clean_pin):
+            matched_inspection = cand
+            break
+
+    if not matched_inspection:
+        return templates.TemplateResponse(
+            request=request,
+            name="verify.html",
+            context={"prefill_order": raw_order, "error": error_not_found},
+            status_code=400,
+        )
+
+    verified_ids = list(request.session.get("verified_reports") or [])
+    if matched_inspection.id not in verified_ids:
+        verified_ids.append(matched_inspection.id)
+    request.session["verified_reports"] = verified_ids[-30:]
+
+    encoded_id = quote(matched_inspection.tracking_id, safe="")
+    return RedirectResponse(url=f"/report/{encoded_id}", status_code=303)
 
 
 @app.post("/api/start-unboxing")
@@ -1861,11 +2032,38 @@ async def download_tsa_token(tracking_id: str, db: Session = Depends(get_db)):
 
 
 @app.get("/report/{tracking_id}", response_class=HTMLResponse)
-async def report_page(request: Request, tracking_id: str, db: Session = Depends(get_db)):
+async def report_page(
+    request: Request,
+    tracking_id: str,
+    pin: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
     clean_id = tracking_id.strip()
     inspection = db.query(Inspection).filter(Inspection.tracking_id == clean_id).first()
     if not inspection:
         raise HTTPException(status_code=404, detail="Zertifikat nicht gefunden")
+
+    pin_value = ensure_inspection_verify_pin(db, inspection, commit=True)
+    encoded_id = quote(inspection.tracking_id, safe="")
+
+    session_user_id = request.session.get("user_id")
+    current_user = db.query(User).filter(User.id == session_user_id).first() if session_user_id else None
+    if current_user and ensure_user_admin_privileges(db, current_user):
+        db.commit()
+        request.session["is_admin"] = bool(current_user.is_admin)
+
+    is_seller_view = bool(
+        current_user and (current_user.id == inspection.user_id or current_user.is_admin)
+    )
+    verified_ids = list(request.session.get("verified_reports") or [])
+    if pin and re.fullmatch(r"\d{6}", pin.strip()) and secrets.compare_digest(pin_value, pin.strip()):
+        if inspection.id not in verified_ids:
+            verified_ids.append(inspection.id)
+            request.session["verified_reports"] = verified_ids[-30:]
+
+    is_pin_verified = inspection.id in (request.session.get("verified_reports") or [])
+    if not is_seller_view and not is_pin_verified:
+        return RedirectResponse(url=f"/verify?order={encoded_id}", status_code=303)
 
     timestamps = format_certificate_timestamps(inspection.created_at)
     has_video_url = bool(inspection.packing_video_url and inspection.packing_video_url.strip())
@@ -1882,8 +2080,8 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
         video_available = video_exists
 
     reference_info = detect_reference_info(inspection.tracking_id)
-    encoded_id = quote(inspection.tracking_id, safe="")
     certificate_url = f"{APP_BASE_URL.rstrip('/')}/report/{encoded_id}"
+    verify_share_url = f"{CANONICAL_ORIGIN}/verify?order={encoded_id}"
     qr_url = f"/api/qr/{encoded_id}?target=report"
     cert_year = inspection.created_at.year if inspection.created_at else datetime.utcnow().year
     certificate_id = f"PPI-{cert_year}-{inspection.id:06d}"
@@ -1909,12 +2107,6 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
             retoure_video_expired = not retoure_exists
             retoure_video_available = retoure_exists
 
-    session_user_id = request.session.get("user_id")
-    current_user = db.query(User).filter(User.id == session_user_id).first() if session_user_id else None
-    if current_user and ensure_user_admin_privileges(db, current_user):
-        db.commit()
-        request.session["is_admin"] = bool(current_user.is_admin)
-
     return templates.TemplateResponse(
         request=request,
         name="report.html",
@@ -1922,6 +2114,9 @@ async def report_page(request: Request, tracking_id: str, db: Session = Depends(
             "user": current_user,
             "quota": get_user_quota_summary(current_user) if current_user else None,
             "inspection": inspection,
+            "verify_pin": pin_value,
+            "verify_share_url": verify_share_url,
+            "is_seller_view": is_seller_view,
             "certificate_id": certificate_id,
             "certificate_url": certificate_url,
             "qr_url": qr_url,

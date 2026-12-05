@@ -903,6 +903,21 @@
             </p>
         </div>
 
+        <div id="certPinBox" style="display:none; flex-direction:column; gap:8px; background:#020617; border:1px solid rgba(34,197,94,0.45); border-radius:10px; padding:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <span style="font-size:0.75rem; font-weight:700; color:#86efac;">🔑 6-stelliger Prüfcode (PIN) für Käufer:</span>
+                <strong id="certPinDisplay" style="font-family:monospace; font-size:1.15rem; letter-spacing:0.2em; color:#fff;">–</strong>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="shareBuyerBtn" class="btn-upload" style="flex:1;" onclick="shareBuyerFromInspection()">
+                    📤 Teilen
+                </button>
+                <button type="button" id="copyBuyerMsgBtn" class="btn-copy-accent" style="flex:1;" onclick="copyBuyerFromInspection()">
+                    📋 Nachricht &amp; Link kopieren
+                </button>
+            </div>
+        </div>
+
         <div style="display:flex; flex-direction:column; gap:6px;">
             <div style="font-size:0.75rem; font-weight:600; color:#cbd5e1;">Direkter Link zum Zertifikat (/report/...):</div>
             <div id="certUrlDisplay" class="cert-box cert-link-text">–</div>
@@ -1848,7 +1863,12 @@
     }
 
     function createRecorderOptions() {
+        // Priorität auf video/mp4 (volle iPhone-/iOS-Safari-Kompatibilität) mit Fallback auf video/webm
         const candidates = [
+            "video/mp4;codecs=avc1.42E01E",
+            "video/mp4;codecs=avc1",
+            "video/mp4;codecs=h264",
+            "video/mp4",
             "video/webm;codecs=vp9",
             "video/webm;codecs=vp8",
             "video/webm"
@@ -1856,10 +1876,12 @@
         const options = { videoBitsPerSecond: TARGET_VIDEO_BITRATE };
         if (typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function") {
             for (const mime of candidates) {
-                if (MediaRecorder.isTypeSupported(mime)) {
-                    options.mimeType = mime;
-                    break;
-                }
+                try {
+                    if (MediaRecorder.isTypeSupported(mime)) {
+                        options.mimeType = mime;
+                        break;
+                    }
+                } catch (e) {}
             }
         }
         return options;
@@ -2005,6 +2027,9 @@
 
         try {
             mediaRecorder = new MediaRecorder(captureSourceStream, recorderOptions);
+            if (mediaRecorder.mimeType) {
+                activeMimeType = mediaRecorder.mimeType;
+            }
         } catch (err) {
             // Fallback falls Browser spezifischen Codec ablehnt, Bitrate beibehalten
             mediaRecorder = new MediaRecorder(captureSourceStream, { videoBitsPerSecond: TARGET_VIDEO_BITRATE });
@@ -2078,7 +2103,8 @@
     }
 
     async function handleRecordingStopped() {
-        const finalBlob = new Blob(recordedChunks, { type: activeMimeType || "video/webm" });
+        const effectiveMime = (mediaRecorder && mediaRecorder.mimeType) ? mediaRecorder.mimeType : (activeMimeType || "video/webm");
+        const finalBlob = new Blob(recordedChunks, { type: effectiveMime });
         recordedChunks = [];
 
         if (!finalBlob.size) {
@@ -2157,8 +2183,10 @@
             );
         }
 
+        const isMp4 = String(record.mime_type || record.blob?.type || "").toLowerCase().includes("mp4");
+        const fileExt = isMp4 ? "mp4" : "webm";
         const formData = new FormData();
-        formData.append("file", record.blob, `${recMode}_${record.tracking_id}.webm`);
+        formData.append("file", record.blob, `${recMode}_${record.tracking_id}.${fileExt}`);
         formData.append("tracking_id", record.tracking_id);
         formData.append("client_sha256", record.client_sha256);
 
@@ -2225,7 +2253,8 @@
                 reportPath,
                 data.sha256 || record.client_sha256,
                 recMode,
-                Boolean(data.referral_bonus_awarded)
+                Boolean(data.referral_bonus_awarded),
+                data.verify_pin || ""
             );
 
             return { ok: true, data };
@@ -2283,9 +2312,14 @@
         }
     }
 
-    function showSealedCertificate(trackingId, certificateUrl, reportPath, sha256Hash, mode = "packing", referralBonusAwarded = false) {
+    let lastSealedOrder = "";
+    let lastSealedPin = "";
+
+    function showSealedCertificate(trackingId, certificateUrl, reportPath, sha256Hash, mode = "packing", referralBonusAwarded = false, verifyPin = "") {
         lastCertificateUrl = certificateUrl;
         lastCertificateHash = sha256Hash;
+        lastSealedOrder = trackingId || "";
+        lastSealedPin = verifyPin || "";
 
         localSealCard.style.display = "none";
         const bonusNote = referralBonusAwarded
@@ -2303,13 +2337,55 @@
             showStatus("✅ Verpackungsvideo erfolgreich übertragen & kryptografisch versiegelt!" + bonusNote, "success");
         }
 
+        const pinBox = document.getElementById('certPinBox');
+        const pinDisp = document.getElementById('certPinDisplay');
+        if (pinBox && pinDisp && verifyPin) {
+            pinDisp.textContent = verifyPin;
+            pinBox.style.display = "flex";
+        } else if (pinBox) {
+            pinBox.style.display = "none";
+        }
+
         certUrlDisplay.textContent = certificateUrl;
         certHashDisplay.textContent = sha256Hash;
         openReportLink.href = reportPath;
         certificateSection.style.display = "flex";
     }
 
-    async function copyToClipboard(text, btnEl, defaultText) {
+    function buildBuyerMessageFromInspection() {
+        const verifyUrl = `https://packproofinspection.com/verify?order=${encodeURIComponent(lastSealedOrder)}`;
+        const text = [
+            'Hallo! Ihre Sendung wurde unter Video-Dokumentation verpackt.',
+            `Nachweis öffnen: ${verifyUrl}`,
+            `Bestell-/Sendungsnummer: ${lastSealedOrder}`,
+            `Prüfcode (PIN): ${lastSealedPin}`
+        ].join('\n');
+        return { title: `Video-Verpackungsnachweis #${lastSealedOrder}`, text, url: verifyUrl };
+    }
+
+    async function shareBuyerFromInspection() {
+        if (!lastSealedOrder || !lastSealedPin) return;
+        const payload = buildBuyerMessageFromInspection();
+        const btn = document.getElementById('shareBuyerBtn');
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
+                return;
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+            }
+        }
+        await copyToClipboard(payload.text, btn, "📤 Teilen", "Kopiert!");
+    }
+
+    async function copyBuyerFromInspection() {
+        if (!lastSealedOrder || !lastSealedPin) return;
+        const payload = buildBuyerMessageFromInspection();
+        const btn = document.getElementById('copyBuyerMsgBtn');
+        await copyToClipboard(payload.text, btn, "📋 Nachricht & Link kopieren", "Kopiert!");
+    }
+
+    async function copyToClipboard(text, btnEl, defaultText, copiedText = "✓ Kopiert!") {
         if (!text) return;
         let ok = false;
         if (navigator.clipboard && window.isSecureContext) {
@@ -2332,7 +2408,7 @@
             document.body.removeChild(ta);
         }
         if (ok && btnEl) {
-            btnEl.textContent = "✓ Kopiert!";
+            btnEl.textContent = copiedText;
             setTimeout(() => { btnEl.textContent = defaultText; }, 2000);
         }
     }

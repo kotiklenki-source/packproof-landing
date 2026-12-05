@@ -11,6 +11,108 @@
     <title>PackProof Inspection — Verkäufer-Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     {% include "_mobile_base_styles.html" %}
+    <style>
+        .a4-print-sheet {
+            display: none;
+        }
+
+        @page {
+            size: A4 portrait;
+            margin: 8mm;
+        }
+
+        @media print {
+            html, body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                max-width: none !important;
+                height: auto !important;
+                min-height: 0 !important;
+                overflow: visible !important;
+                display: block !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            body > *:not(#a4PrintSheet) {
+                display: none !important;
+            }
+
+            #a4PrintSheet {
+                display: grid !important;
+                grid-template-columns: repeat(3, 1fr) !important;
+                grid-template-rows: repeat(4, 67.5mm) !important;
+                gap: 2.8mm !important;
+                width: 194mm !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                page-break-after: avoid !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+
+            .a4-label-card {
+                border: 1.1pt dashed #000000 !important;
+                border-radius: 2mm !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                padding: 2.8mm 2.5mm !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                text-align: center !important;
+                font-family: Arial, Helvetica, sans-serif !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                overflow: hidden !important;
+            }
+
+            .a4-label-title {
+                font-size: 7.6pt !important;
+                font-weight: 900 !important;
+                letter-spacing: 0.02em !important;
+                color: #000000 !important;
+                line-height: 1.15 !important;
+                margin: 0 !important;
+            }
+
+            .a4-label-qr {
+                width: 34mm !important;
+                height: 34mm !important;
+                min-width: 32mm !important;
+                min-height: 32mm !important;
+                display: block !important;
+                margin: 1mm auto !important;
+                image-rendering: pixelated !important;
+                image-rendering: crisp-edges !important;
+            }
+
+            .a4-label-steps {
+                font-size: 6.4pt !important;
+                font-weight: 700 !important;
+                color: #000000 !important;
+                line-height: 1.25 !important;
+                margin: 0 !important;
+            }
+
+            .a4-label-url {
+                font-family: "Courier New", Courier, monospace !important;
+                font-size: 6.8pt !important;
+                font-weight: 800 !important;
+                color: #000000 !important;
+                border-top: 0.6pt solid #000000 !important;
+                padding-top: 1mm !important;
+                width: 100% !important;
+                margin: 0 !important;
+            }
+        }
+    </style>
 </head>
 <body class="bg-slate-900 text-white min-h-screen block md:flex antialiased">
 
@@ -108,7 +210,7 @@
             <!-- Hauptansicht: Sofort Neue Prüfung starten + Suche + Sendungsliste -->
             <section id="section-uebersicht" class="space-y-4 sm:space-y-5" translate="no">
                 <!-- Primäre Aktionsleiste -->
-                <div class="flex flex-col sm:flex-row gap-2.5 sm:items-center sm:justify-between">
+                <div class="flex flex-col sm:flex-row flex-wrap gap-2.5 sm:items-center sm:justify-between">
                     <a
                         href="/inspection"
                         class="w-full sm:w-auto min-h-[52px] inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-base transition shadow-lg"
@@ -117,14 +219,25 @@
                         <span>Neue Sendung prüfen →</span>
                     </a>
 
-                    <button
-                        type="button"
-                        onclick="switchSection('streitfall')"
-                        class="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer"
-                    >
-                        <span>⚖️</span>
-                        <span>Streitfall dokumentieren</span>
-                    </button>
+                    <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                        <button
+                            type="button"
+                            onclick="printUniversalA4Sheet()"
+                            class="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer"
+                        >
+                            <span>🖨️</span>
+                            <span>Universelle A4-Etiketten drucken (12er-Bogen)</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onclick="switchSection('streitfall')"
+                            class="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer"
+                        >
+                            <span>⚖️</span>
+                            <span>Streitfall dokumentieren</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Sofortsuche nach Aufträgen & Sendungen -->
@@ -159,53 +272,77 @@
                 <div id="shipmentsList" class="bg-slate-800 p-3.5 sm:p-5 rounded-xl border border-slate-700 shadow-xl space-y-3">
                     {% for item in inspections %}
                     <div
-                        class="shipment-card p-3.5 sm:p-4 bg-slate-900 rounded-xl border border-slate-700 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3.5"
-                        data-search="{{ (item.tracking_id ~ ' ' ~ (item.customer_ref or '') ~ ' ' ~ item.created_at.strftime('%d.%m.%Y %H:%M %Y-%m-%d') ~ ' ' ~ item.status ~ ' ' ~ ('retoure geprüft' if item.retoure_video_url else 'ohne retoure')) | lower }}"
+                        class="shipment-card p-3.5 sm:p-4 bg-slate-900 rounded-xl border border-slate-700 flex flex-col gap-3.5"
+                        data-search="{{ (item.tracking_id ~ ' ' ~ (item.verify_pin or '') ~ ' ' ~ (item.customer_ref or '') ~ ' ' ~ item.created_at.strftime('%d.%m.%Y %H:%M %Y-%m-%d') ~ ' ' ~ item.status ~ ' ' ~ ('retoure geprüft' if item.retoure_video_url else 'ohne retoure')) | lower }}"
                     >
-                        <div class="space-y-1.5 min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <p class="font-mono font-bold text-white text-base ppi-wrap-anywhere">#{{ item.tracking_id }}</p>
-                                {% if item.status == 'disputed' %}
-                                    <span class="text-xs bg-rose-500/15 text-rose-300 border border-rose-500/40 px-2.5 py-0.5 rounded-full font-medium">⚠️ Streitfall</span>
-                                {% else %}
-                                    <span class="text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 px-2.5 py-0.5 rounded-full font-medium">✅ Versand versiegelt</span>
+                        <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
+                            <div class="space-y-1.5 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <p class="font-mono font-bold text-white text-base ppi-wrap-anywhere">#{{ item.tracking_id }}</p>
+                                    <span class="inline-flex items-center gap-1 text-xs bg-sky-500/15 text-sky-300 border border-sky-500/40 px-2.5 py-0.5 rounded-md font-mono font-bold select-all" title="6-stelliger Prüfcode für den Käufer">
+                                        🔑 PIN: {{ item.verify_pin }}
+                                    </span>
+                                    {% if item.status == 'disputed' %}
+                                        <span class="text-xs bg-rose-500/15 text-rose-300 border border-rose-500/40 px-2.5 py-0.5 rounded-full font-medium">⚠️ Streitfall</span>
+                                    {% else %}
+                                        <span class="text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 px-2.5 py-0.5 rounded-full font-medium">✅ Versand versiegelt</span>
+                                    {% endif %}
+
+                                    {% if item.retoure_video_url %}
+                                        <span class="text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 px-2.5 py-0.5 rounded-full font-semibold">✅ Retoure geprüft</span>
+                                    {% endif %}
+                                </div>
+
+                                {% if item.customer_ref %}
+                                <p class="text-xs text-sky-300 font-medium ppi-wrap-anywhere">
+                                    👤 {{ item.customer_ref }}
+                                </p>
                                 {% endif %}
 
-                                {% if item.retoure_video_url %}
-                                    <span class="text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 px-2.5 py-0.5 rounded-full font-semibold">✅ Retoure geprüft</span>
-                                {% endif %}
+                                <p class="text-xs text-slate-400">
+                                    Versand: <span class="text-slate-300 font-mono">{{ item.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
+                                    {% if item.retoure_created_at %}
+                                        · Retoure: <span class="text-emerald-300 font-mono">{{ item.retoure_created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
+                                    {% endif %}
+                                </p>
                             </div>
 
-                            {% if item.customer_ref %}
-                            <p class="text-xs text-sky-300 font-medium ppi-wrap-anywhere">
-                                👤 {{ item.customer_ref }}
-                            </p>
-                            {% endif %}
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    data-order="{{ item.tracking_id }}"
+                                    data-pin="{{ item.verify_pin }}"
+                                    onclick="shareBuyerProof(this)"
+                                    class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 text-xs bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/50 text-emerald-300 font-bold px-3 py-2 rounded-lg transition cursor-pointer"
+                                >
+                                    <span>📤</span>
+                                    <span class="btn-label">Teilen</span>
+                                </button>
 
-                            <p class="text-xs text-slate-400">
-                                Versand: <span class="text-slate-300 font-mono">{{ item.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
-                                {% if item.retoure_created_at %}
-                                    · Retoure: <span class="text-emerald-300 font-mono">{{ item.retoure_created_at.strftime('%d.%m.%Y %H:%M') }} UTC</span>
+                                <button
+                                    type="button"
+                                    data-order="{{ item.tracking_id }}"
+                                    data-pin="{{ item.verify_pin }}"
+                                    onclick="copyBuyerProof(this)"
+                                    class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 text-xs bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 font-semibold px-3 py-2 rounded-lg transition cursor-pointer"
+                                >
+                                    <span>📋</span>
+                                    <span class="btn-label">Nachricht &amp; Link kopieren</span>
+                                </button>
+
+                                {% if item.packing_video_url and not item.retoure_video_url %}
+                                <a
+                                    href="/inspection?mode=retoure&tracking_id={{ item.tracking_id | urlencode }}"
+                                    class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 font-semibold px-3 py-2 rounded-lg transition text-center"
+                                >
+                                    🔄 Retoure
+                                </a>
                                 {% endif %}
-                            </p>
-                        </div>
 
-                        <div class="flex flex-wrap items-center gap-2 shrink-0">
-                            {% if item.packing_video_url and not item.retoure_video_url %}
-                            <a
-                                href="/inspection?mode=retoure&tracking_id={{ item.tracking_id | urlencode }}"
-                                class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 font-semibold px-3 py-2 rounded-lg transition text-center"
-                            >
-                                🔄 Retoure
-                            </a>
-                            {% endif %}
-
-                            <a href="/report/{{ item.tracking_id | urlencode }}" target="_blank" rel="noopener" class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg transition text-center">
-                                📜 Zertifikat
-                            </a>
-                            <a href="/api/qr/{{ item.tracking_id | urlencode }}?target=report" download="QR_{{ item.tracking_id }}.png" class="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 px-3 py-2 rounded-lg transition text-center">
-                                🏷️ QR
-                            </a>
+                                <a href="/report/{{ item.tracking_id | urlencode }}" target="_blank" rel="noopener" class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg transition text-center">
+                                    📜 Zertifikat
+                                </a>
+                            </div>
                         </div>
                     </div>
                     {% else %}
@@ -374,7 +511,110 @@
         </div>
     </div>
 
+    <!-- Druckbogen A4: 12 universelle Beileger-Etiketten (3x4 Raster, strikt Schwarz-Weiß) -->
+    <div id="a4PrintSheet" class="a4-print-sheet" aria-hidden="true" translate="no">
+        {% for _ in range(12) %}
+        <div class="a4-label-card">
+            <p class="a4-label-title">🛡️ VIDEO-VERPACKUNGSNACHWEIS</p>
+            <img src="/api/qr-verify" alt="PackProof QR-Code" class="a4-label-qr">
+            <p class="a4-label-steps">1. QR-Code scannen • 2. Nummer &amp; Prüfcode eingeben • 3. Verpackungsvideo ansehen</p>
+            <p class="a4-label-url">packproofinspection.com/verify</p>
+        </div>
+        {% endfor %}
+    </div>
+
     <script>
+        function buildBuyerSharePayload(orderNumber, verifyPin) {
+            const cleanOrder = (orderNumber || '').trim();
+            const cleanPin = (verifyPin || '').trim();
+            const verifyUrl = `https://packproofinspection.com/verify?order=${encodeURIComponent(cleanOrder)}`;
+            const message = [
+                'Hallo! Ihre Sendung wurde unter Video-Dokumentation verpackt.',
+                `Nachweis öffnen: ${verifyUrl}`,
+                `Bestell-/Sendungsnummer: ${cleanOrder}`,
+                `Prüfcode (PIN): ${cleanPin}`
+            ].join('\n');
+            return {
+                title: `Video-Verpackungsnachweis #${cleanOrder}`,
+                text: message,
+                url: verifyUrl
+            };
+        }
+
+        async function writeTextToClipboard(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch (e) {}
+            }
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+            document.body.removeChild(ta);
+            return ok;
+        }
+
+        function flashButtonCopied(btnEl, defaultText) {
+            if (!btnEl) return;
+            const lbl = btnEl.querySelector('.btn-label');
+            if (lbl) {
+                lbl.textContent = 'Kopiert!';
+                setTimeout(() => { lbl.textContent = defaultText; }, 2000);
+            } else {
+                const prev = btnEl.textContent;
+                btnEl.textContent = '✓ Kopiert!';
+                setTimeout(() => { btnEl.textContent = prev; }, 2000);
+            }
+        }
+
+        async function copyBuyerProof(btnEl) {
+            const payload = buildBuyerSharePayload(btnEl?.dataset.order, btnEl?.dataset.pin);
+            const ok = await writeTextToClipboard(payload.text);
+            if (ok) {
+                flashButtonCopied(btnEl, 'Nachricht & Link kopieren');
+            }
+        }
+
+        async function shareBuyerProof(btnEl) {
+            const payload = buildBuyerSharePayload(btnEl?.dataset.order, btnEl?.dataset.pin);
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: payload.title,
+                        text: payload.text,
+                        url: payload.url
+                    });
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+            }
+            const ok = await writeTextToClipboard(payload.text);
+            if (ok) {
+                flashButtonCopied(btnEl, 'Teilen');
+            }
+        }
+
+        function printUniversalA4Sheet() {
+            const imgs = Array.from(document.querySelectorAll('#a4PrintSheet img'));
+            const unloaded = imgs.filter(img => !img.complete);
+            if (unloaded.length === 0) {
+                window.print();
+                return;
+            }
+            Promise.all(unloaded.map(img => new Promise(resolve => {
+                img.addEventListener('load', resolve, { once: true });
+                img.addEventListener('error', resolve, { once: true });
+            }))).then(() => window.print());
+        }
+
         function switchSection(sectionId) {
             const sections = ['uebersicht', 'streitfall'];
             sections.forEach(id => {

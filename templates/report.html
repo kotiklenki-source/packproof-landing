@@ -191,6 +191,48 @@
                     </button>
                 </div>
 
+                {% if is_seller_view and verify_pin %}
+                <!-- 6-stelliger Prüfcode (PIN) & Kunden-Freigabe (Web Share + Nachricht kopieren) -->
+                <div class="no-print bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" translate="no">
+                    <div class="space-y-1">
+                        <span class="text-[11px] uppercase tracking-wider font-semibold text-emerald-400 block">
+                            🔑 6-stelliger Prüfcode (PIN) für Käufer-Abruf
+                        </span>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <span class="font-mono text-xl sm:text-2xl font-extrabold tracking-[0.22em] text-white bg-slate-950 border border-slate-700 px-3.5 py-1 rounded-lg select-all">
+                                {{ verify_pin }}
+                            </span>
+                            <span class="text-xs text-slate-400">
+                                Abruf unter <strong class="text-sky-300 font-mono">packproofinspection.com/verify</strong>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            data-order="{{ inspection.tracking_id }}"
+                            data-pin="{{ verify_pin }}"
+                            onclick="shareBuyerProof(this)"
+                            class="min-h-[48px] sm:min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg transition shadow-md cursor-pointer"
+                        >
+                            <span>📤</span>
+                            <span class="copy-label">Teilen</span>
+                        </button>
+                        <button
+                            type="button"
+                            data-order="{{ inspection.tracking_id }}"
+                            data-pin="{{ verify_pin }}"
+                            onclick="copyBuyerProof(this)"
+                            class="min-h-[48px] sm:min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-300 font-semibold px-4 py-2 rounded-lg transition cursor-pointer"
+                        >
+                            <span>📋</span>
+                            <span class="copy-label">Nachricht &amp; Link kopieren</span>
+                        </button>
+                    </div>
+                </div>
+                {% endif %}
+
                 {% if masked_customer_ref %}
                 <div class="print-subcard bg-slate-900/60 border border-slate-700/80 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2" translate="no">
                     <div class="space-y-0.5">
@@ -400,6 +442,7 @@
                             src="{{ inspection.packing_video_url }}"
                             controls
                             playsinline
+                            webkit-playsinline
                             preload="metadata"
                             onerror="handleVideoUnavailable('packing')"
                             class="w-full max-h-[42vh] sm:max-h-[540px] bg-black"
@@ -551,6 +594,7 @@
                             src="{{ inspection.retoure_video_url }}"
                             controls
                             playsinline
+                            webkit-playsinline
                             preload="metadata"
                             onerror="handleVideoUnavailable('retoure')"
                             class="w-full max-h-[42vh] sm:max-h-[540px] bg-black"
@@ -666,14 +710,55 @@
             retoureVideoEl.addEventListener('error', () => handleVideoUnavailable('retoure'));
         }
 
+        function buildBuyerSharePayload(orderNumber, verifyPin) {
+            const cleanOrder = (orderNumber || '').trim();
+            const cleanPin = (verifyPin || '').trim();
+            const verifyUrl = `https://packproofinspection.com/verify?order=${encodeURIComponent(cleanOrder)}`;
+            const message = [
+                'Hallo! Ihre Sendung wurde unter Video-Dokumentation verpackt.',
+                `Nachweis öffnen: ${verifyUrl}`,
+                `Bestell-/Sendungsnummer: ${cleanOrder}`,
+                `Prüfcode (PIN): ${cleanPin}`
+            ].join('\n');
+            return {
+                title: `Video-Verpackungsnachweis #${cleanOrder}`,
+                text: message,
+                url: verifyUrl
+            };
+        }
+
+        async function copyBuyerProof(buttonEl) {
+            if (!buttonEl) return;
+            const payload = buildBuyerSharePayload(buttonEl.dataset.order, buttonEl.dataset.pin);
+            await copyText(payload.text, buttonEl, 'Nachricht & Link kopieren', 'Kopiert!');
+        }
+
+        async function shareBuyerProof(buttonEl) {
+            if (!buttonEl) return;
+            const payload = buildBuyerSharePayload(buttonEl.dataset.order, buttonEl.dataset.pin);
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: payload.title,
+                        text: payload.text,
+                        url: payload.url
+                    });
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+            }
+            await copyText(payload.text, buttonEl, 'Teilen', 'Kopiert!');
+        }
+
         function copyFromButton(buttonEl) {
             if (!buttonEl) return;
             const value = buttonEl.dataset.copyValue || '';
             const defaultLabel = buttonEl.dataset.defaultLabel || 'Kopieren';
-            copyText(value, buttonEl, defaultLabel);
+            copyText(value, buttonEl, defaultLabel, '✓ Kopiert!');
         }
 
-        async function copyText(text, buttonEl, defaultLabel) {
+        async function copyText(text, buttonEl, defaultLabel, successLabel = '✓ Kopiert!') {
             if (!text) return;
             let copied = false;
 
@@ -705,7 +790,7 @@
             if (copied && buttonEl) {
                 const labelEl = buttonEl.querySelector('.copy-label');
                 if (labelEl) {
-                    labelEl.textContent = '✓ Kopiert!';
+                    labelEl.textContent = successLabel;
                     buttonEl.classList.add('ring-2', 'ring-emerald-400/60');
                     setTimeout(() => {
                         labelEl.textContent = defaultLabel;
