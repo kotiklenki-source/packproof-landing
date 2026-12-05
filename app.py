@@ -1263,6 +1263,8 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
     )
     referral_url = f"{APP_BASE_URL.rstrip('/')}/login?ref={quote(user.referral_code, safe='')}"
     role_label = "Administrator" if user.is_admin else user.plan
+    company_name = (getattr(user, "company_name", None) or request.session.get("company_name") or "").strip()
+    label_brand_line = f"Dokumentiert mit PPI • {company_name}" if company_name else "Dokumentiert mit PPI • PackProof Inspection"
 
     return templates.TemplateResponse(
         request=request,
@@ -1281,6 +1283,7 @@ async def user_dashboard(request: Request, db: Session = Depends(get_db)):
             "referred_count": referred_count,
             "paid_referrals_count": paid_referrals_count,
             "retention_days": VIDEO_RETENTION_DAYS,
+            "label_brand_line": label_brand_line,
         },
     )
 
