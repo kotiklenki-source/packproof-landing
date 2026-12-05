@@ -418,6 +418,26 @@ def get_db():
 app = FastAPI(title="PackProof Inspection", version="2.2.0")
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
 
+CANONICAL_ORIGIN = "https://packproofinspection.com"
+LEGACY_HTML_REDIRECTS = {
+    "/index.html": "/",
+    "/en/index.html": "/",
+    "/impressum.html": "/impressum",
+    "/datenschutz.html": "/datenschutz",
+}
+
+
+@app.middleware("http")
+async def seo_canonical_redirect_middleware(request: Request, call_next):
+    raw_host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    clean_host = raw_host.split(",")[0].strip().split(":")[0].lower()
+    if clean_host.startswith("www."):
+        target_origin = CANONICAL_ORIGIN if clean_host == "www.packproofinspection.com" else f"https://{clean_host[4:]}"
+        target_path = LEGACY_HTML_REDIRECTS.get(request.url.path, request.url.path)
+        query_part = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(url=f"{target_origin}{target_path}{query_part}", status_code=301)
+    return await call_next(request)
+
 os.makedirs("videos", exist_ok=True)
 os.makedirs("videos/tmp", exist_ok=True)
 os.makedirs("templates", exist_ok=True)
@@ -824,6 +844,62 @@ def request_rfc3161_timestamp(sha256_hex: str) -> tuple[Optional[str], Optional[
 # ==========================================
 # 5. МАРШРУТЫ СТРАНИЦ И API
 # ==========================================
+
+@app.get("/robots.txt", include_in_schema=False)
+async def robots_txt():
+    content = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Allow: /login\n"
+        "Allow: /datenschutz\n"
+        "Allow: /impressum\n"
+        "Disallow: /app\n"
+        "Disallow: /inspection\n"
+        "Disallow: /admin\n"
+        "Disallow: /report\n"
+        "Disallow: /api/\n"
+        "\n"
+        "Sitemap: https://packproofinspection.com/sitemap.xml\n"
+    )
+    return Response(content=content, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+async def sitemap_xml():
+    xml_content = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        '  <url>\n'
+        '    <loc>https://packproofinspection.com/</loc>\n'
+        '    <changefreq>weekly</changefreq>\n'
+        '    <priority>1.0</priority>\n'
+        '  </url>\n'
+        '  <url>\n'
+        '    <loc>https://packproofinspection.com/login</loc>\n'
+        '    <changefreq>monthly</changefreq>\n'
+        '    <priority>0.8</priority>\n'
+        '  </url>\n'
+        '  <url>\n'
+        '    <loc>https://packproofinspection.com/datenschutz</loc>\n'
+        '    <changefreq>monthly</changefreq>\n'
+        '    <priority>0.5</priority>\n'
+        '  </url>\n'
+        '  <url>\n'
+        '    <loc>https://packproofinspection.com/impressum</loc>\n'
+        '    <changefreq>monthly</changefreq>\n'
+        '    <priority>0.5</priority>\n'
+        '  </url>\n'
+        '</urlset>\n'
+    )
+    return Response(content=xml_content, media_type="application/xml")
+
+
+@app.get("/index.html", include_in_schema=False)
+@app.get("/en/index.html", include_in_schema=False)
+async def redirect_legacy_index(request: Request):
+    query_part = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(url=f"/{query_part}", status_code=301)
+
 
 @app.get("/manifest.json")
 async def pwa_manifest():
@@ -1814,13 +1890,21 @@ async def admin_toggle_user_unlimited(
     return RedirectResponse(url=f"/admin/promos?updated={quote(target.email, safe='')}+({status_txt})", status_code=303)
 
 
-@app.get("/impressum.html", response_class=HTMLResponse)
+@app.get("/impressum.html", include_in_schema=False)
+async def redirect_legacy_impressum():
+    return RedirectResponse(url="/impressum", status_code=301)
+
+
 @app.get("/impressum", response_class=HTMLResponse)
 async def impressum(request: Request):
     return templates.TemplateResponse(request=request, name="impressum.html")
 
 
-@app.get("/datenschutz.html", response_class=HTMLResponse)
+@app.get("/datenschutz.html", include_in_schema=False)
+async def redirect_legacy_datenschutz():
+    return RedirectResponse(url="/datenschutz", status_code=301)
+
+
 @app.get("/datenschutz", response_class=HTMLResponse)
 async def datenschutz(request: Request):
     return templates.TemplateResponse(request=request, name="datenschutz.html")
